@@ -1274,7 +1274,9 @@ class BaseWorkflowMixin(ABC):
         Handle work completion logic - expert analysis decision and response building.
         """
         response_data[f"{self.get_name()}_complete"] = True
-        logger.info(f"[DEBATE_TRACE] handle_work_completion called, force_expert={arguments.get('debate_mode', False) if isinstance(arguments, dict) else False}")
+        logger.info(
+            f"[DEBATE_TRACE] handle_work_completion called, force_expert={arguments.get('debate_mode', False) if isinstance(arguments, dict) else False}"
+        )
 
         # When debate_mode=true, ALWAYS go through expert analysis path
         # (that's where the debate intercept lives). Don't let the skip
@@ -1284,44 +1286,19 @@ class BaseWorkflowMixin(ABC):
 
         force_expert = debate_mode and _debate_cfg.DEBATE_FEATURE_ENABLED
 
-        # When debate_mode=true, route through debate BEFORE expert analysis
-        # and return the debate output directly as the MCP response — bypassing
-        # the workflow's JSON wrapper entirely.
+        # When debate_mode=true, run tool-specific expert analysis per model
+        # then critique + synthesize. Returns debate output directly as the MCP
+        # response — bypassing the workflow's JSON wrapper entirely.
         if force_expert:
-            logger.info("[DEBATE_TRACE] force_expert=True, entering debate path")
+            logger.info("[DEBATE_TRACE] force_expert=True, entering per-model expert analysis debate path")
             from types import SimpleNamespace
-
-            from debate.routing import route_through_debate
 
             debate_request = SimpleNamespace(**{**arguments, **{"debate_mode": True}})
 
-            # Build prompt from consolidated findings (same as expert analysis would)
-            expert_context = self.prepare_expert_analysis_context(self.consolidated_findings)
-            base_system_prompt = self.get_system_prompt()
-            capability_augmented_prompt = self._augment_system_prompt_with_capabilities(
-                base_system_prompt, getattr(self._model_context, "capabilities", None)
-            )
-            language_instruction = self.get_language_instruction()
-            debate_system_prompt = language_instruction + capability_augmented_prompt
-
-            if self.should_embed_system_prompt():
-                debate_prompt = f"{debate_system_prompt}\n\n{expert_context}\n\n{self.get_expert_analysis_instruction()}"
-                debate_system_prompt = ""
-            else:
-                debate_prompt = expert_context
-
-            debate_json = await route_through_debate(
-                tool_name=self.get_name(),
-                request=debate_request,
-                prompt=debate_prompt,
-                system_prompt=debate_system_prompt,
-                session_manager=getattr(self, "_session_manager", None),
-            )
-            logger.info(f"[DEBATE_TRACE] route_through_debate returned: {'JSON string' if debate_json else 'None'} (len={len(debate_json) if debate_json else 0})")
-            if debate_json is not None:
-                # Return sentinel that execute_workflow() detects to bypass JSON wrapper
-                logger.info("[DEBATE_TRACE] Returning _debate_direct_response sentinel")
-                return {"_debate_direct_response": debate_json}
+            debate_markdown = await self._run_debate_via_expert_analysis(arguments, debate_request)
+            if debate_markdown is not None:
+                logger.info(f"[DEBATE_TRACE] debate via expert analysis returned markdown (len={len(debate_markdown)})")
+                return {"_debate_direct_response": debate_markdown}
 
         # Check if tool wants to skip expert analysis due to high certainty
         if self.should_skip_expert_analysis(request, self.consolidated_findings):
@@ -1487,19 +1464,93 @@ class BaseWorkflowMixin(ABC):
 
         return "\n".join(summary_parts)
 
+    def _build_expert_analysis_call(self, request, model_context) -> dict:
+        """Build the fully-assembled expert analysis call parameters.
+
+        Runs ALL tool-specific hooks (context building, file embedding, system
+        prompt augmentation, temperature validation, thinking mode, images) and
+        returns a dict ready for ``provider.generate_content(**params)``.
+
+        This is the shared core used by both the single-model path
+        (``_call_expert_analysis``) and the per-model debate path
+        (``_run_expert_analysis_for_model``).
+        """
+        # Prepare expert analysis context (tool-specific override)
+        expert_context = self.prepare_expert_analysis_context(self.consolidated_findings)
+
+        # Check if tool wants to include files in prompt
+        if self.should_include_files_in_expert_prompt():
+            file_content = self._prepare_files_for_expert_analysis()
+            if file_content:
+                expert_context = self._add_files_to_expert_context(expert_context, file_content)
+
+        # Get system prompt for this tool with localization support
+        base_system_prompt = self.get_system_prompt()
+        capability_augmented_prompt = self._augment_system_prompt_with_capabilities(
+            base_system_prompt, getattr(model_context, "capabilities", None)
+        )
+        language_instruction = self.get_language_instruction()
+        system_prompt = language_instruction + capability_augmented_prompt
+
+        # Check if tool wants system prompt embedded in main prompt
+        if self.should_embed_system_prompt():
+            prompt = f"{system_prompt}\n\n{expert_context}\n\n{self.get_expert_analysis_instruction()}"
+            system_prompt = ""  # Clear it since we embedded it
+        else:
+            prompt = expert_context
+
+        # Validate temperature against model constraints
+        validated_temperature, temp_warnings = self.get_validated_temperature(request, model_context)
+        for warning in temp_warnings:
+            logger.warning(warning)
+
+        return {
+            "prompt": prompt,
+            "system_prompt": system_prompt,
+            "temperature": validated_temperature,
+            "thinking_mode": self.get_request_thinking_mode(request),
+            "images": list(set(self.consolidated_findings.images)) if self.consolidated_findings.images else None,
+        }
+
+    def _parse_expert_response(self, model_response) -> dict:
+        """Parse a provider model response into a structured expert analysis dict."""
+        if model_response.content:
+            content = model_response.content.strip()
+
+            # Try to extract JSON from markdown code blocks if present
+            if "```json" in content or "```" in content:
+                json_match = re.search(r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL)
+                if json_match:
+                    content = json_match.group(1).strip()
+
+            try:
+                return json.loads(content)
+            except json.JSONDecodeError as e:
+                logger.info(
+                    f"[{self.get_name()}] Expert analysis returned non-JSON response (this is OK for smaller models). "
+                    f"Parse error: {str(e)}. Response length: {len(model_response.content)} chars."
+                )
+                logger.debug(f"First 500 chars of response: {model_response.content[:500]!r}")
+                return {
+                    "status": "analysis_complete",
+                    "raw_analysis": model_response.content,
+                    "format": "text",
+                    "note": "Analysis provided in plain text format",
+                }
+        else:
+            return {"error": "No response from model", "status": "empty_response"}
+
     async def _call_expert_analysis(self, arguments: dict, request) -> dict:
-        """Call external model for expert analysis"""
+        """Call external model for expert analysis (single-model path, unchanged behavior)."""
         try:
             # Model context should be resolved from early validation, but handle fallback for tests
             if not self._model_context:
-                # Try to resolve model context for expert analysis (deferred from early validation)
                 try:
                     model_name, model_context = self._resolve_model_context(arguments, request)
                     self._model_context = model_context
                     self._current_model_name = model_name
                 except Exception as e:
                     logger.error(f"Failed to resolve model context for expert analysis: {e}")
-                    # Use request model as fallback (preserves existing test behavior)
                     model_name = self.get_request_model_name(request)
                     from utils.model_context import ModelContext
 
@@ -1511,85 +1562,218 @@ class BaseWorkflowMixin(ABC):
 
             provider = self._model_context.provider
 
-            # Prepare expert analysis context
-            expert_context = self.prepare_expert_analysis_context(self.consolidated_findings)
+            # Build the fully-assembled call via the shared helper
+            call_params = self._build_expert_analysis_call(request, self._model_context)
 
-            # Check if tool wants to include files in prompt
-            if self.should_include_files_in_expert_prompt():
-                file_content = self._prepare_files_for_expert_analysis()
-                if file_content:
-                    expert_context = self._add_files_to_expert_context(expert_context, file_content)
-
-            # Get system prompt for this tool with localization support
-            base_system_prompt = self.get_system_prompt()
-            capability_augmented_prompt = self._augment_system_prompt_with_capabilities(
-                base_system_prompt, getattr(self._model_context, "capabilities", None)
-            )
-            language_instruction = self.get_language_instruction()
-            system_prompt = language_instruction + capability_augmented_prompt
-
-            # Check if tool wants system prompt embedded in main prompt
-            if self.should_embed_system_prompt():
-                prompt = f"{system_prompt}\n\n{expert_context}\n\n{self.get_expert_analysis_instruction()}"
-                system_prompt = ""  # Clear it since we embedded it
-            else:
-                prompt = expert_context
-
-            # Validate temperature against model constraints
-            validated_temperature, temp_warnings = self.get_validated_temperature(request, self._model_context)
-
-            # Log any temperature corrections
-            for warning in temp_warnings:
-                logger.warning(warning)
-
-            # NOTE: Debate mode intercept was moved to handle_work_completion()
-            # where it runs BEFORE expert analysis and returns directly to
-            # execute_workflow() via the _debate_direct_response sentinel.
-
-            # Generate AI response - use request parameters if available (single-model path)
+            # Generate AI response
             model_response = provider.generate_content(
-                prompt=prompt,
+                prompt=call_params["prompt"],
                 model_name=model_name,
-                system_prompt=system_prompt,
-                temperature=validated_temperature,
-                thinking_mode=self.get_request_thinking_mode(request),
-                images=list(set(self.consolidated_findings.images)) if self.consolidated_findings.images else None,
+                system_prompt=call_params["system_prompt"],
+                temperature=call_params["temperature"],
+                thinking_mode=call_params["thinking_mode"],
+                images=call_params["images"],
             )
 
-            if model_response.content:
-                content = model_response.content.strip()
-
-                # Try to extract JSON from markdown code blocks if present
-                if "```json" in content or "```" in content:
-                    json_match = re.search(r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL)
-                    if json_match:
-                        content = json_match.group(1).strip()
-
-                try:
-                    # Try to parse as JSON
-                    analysis_result = json.loads(content)
-                    return analysis_result
-                except json.JSONDecodeError as e:
-                    # Log the parse error with more details but don't fail
-                    logger.info(
-                        f"[{self.get_name()}] Expert analysis returned non-JSON response (this is OK for smaller models). "
-                        f"Parse error: {str(e)}. Response length: {len(model_response.content)} chars."
-                    )
-                    logger.debug(f"First 500 chars of response: {model_response.content[:500]!r}")
-
-                    # Still return the analysis as plain text - this is valid
-                    return {
-                        "status": "analysis_complete",
-                        "raw_analysis": model_response.content,
-                        "format": "text",  # Indicate it's plain text, not an error
-                        "note": "Analysis provided in plain text format",
-                    }
-            else:
-                return {"error": "No response from model", "status": "empty_response"}
+            return self._parse_expert_response(model_response)
 
         except Exception as e:
             logger.error(f"Error calling expert analysis: {e}", exc_info=True)
             return {"error": str(e), "status": "analysis_error"}
+
+    async def _run_expert_analysis_for_model(self, request, model_id: str) -> dict:
+        """Run tool-specific expert analysis with an explicit model.
+
+        Used by debate mode to run the SAME expert analysis logic per model,
+        ensuring all tool-specific hooks fire (file embedding, system prompt
+        augmentation, temperature validation, thinking mode, images).
+        """
+        try:
+            from utils.model_context import ModelContext
+
+            model_ctx = ModelContext(model_id)
+            provider = model_ctx.provider
+
+            # Some tools (debug) read self._model_context inside
+            # prepare_expert_analysis_context for file preparation.
+            # Temporarily set it so those hooks work correctly.
+            saved_ctx = getattr(self, "_model_context", None)
+            self._model_context = model_ctx
+            try:
+                call_params = self._build_expert_analysis_call(request, model_ctx)
+            finally:
+                self._model_context = saved_ctx
+
+            model_response = provider.generate_content(
+                prompt=call_params["prompt"],
+                model_name=model_id,
+                system_prompt=call_params["system_prompt"],
+                temperature=call_params["temperature"],
+                thinking_mode=call_params["thinking_mode"],
+                images=call_params["images"],
+            )
+
+            return self._parse_expert_response(model_response)
+
+        except Exception as e:
+            logger.error(f"Error calling expert analysis for debate model {model_id}: {e}", exc_info=True)
+            return {"error": str(e), "status": "analysis_error"}
+
+    @staticmethod
+    def _render_expert_result_as_text(result: dict) -> str:
+        """Render a structured expert analysis dict into critique-friendly text."""
+        if not result:
+            return "[Analysis error: unknown]"
+        if result.get("status") == "analysis_error":
+            return f"[Analysis error: {result.get('error', 'unknown')}]"
+
+        # If it's a plain text response, use the raw analysis
+        if result.get("format") == "text" and result.get("raw_analysis"):
+            return result["raw_analysis"]
+
+        # For structured JSON, render key sections as readable text
+        parts = []
+        for key, value in result.items():
+            if key in ("status", "format", "note"):
+                continue
+            if isinstance(value, list):
+                items = "\n".join(
+                    f"  - {item}" if isinstance(item, str) else f"  - {json.dumps(item)}" for item in value
+                )
+                parts.append(f"**{key}**:\n{items}")
+            elif isinstance(value, dict):
+                parts.append(f"**{key}**:\n{json.dumps(value, indent=2)}")
+            elif isinstance(value, str) and len(value) > 0:
+                parts.append(f"**{key}**: {value}")
+
+        return "\n\n".join(parts) if parts else json.dumps(result, indent=2)
+
+    async def _run_debate_via_expert_analysis(self, arguments: dict, request) -> Optional[str]:
+        """Multi-model expert analysis -> critique -> synthesis.
+
+        Runs the tool's FULL expert analysis per debate model (with all
+        tool-specific hooks), then feeds those results into the existing
+        debate orchestrator for Round 2 critique and synthesis.
+
+        Returns formatted debate markdown, or None on failure.
+        """
+        import asyncio
+
+        import config as _cfg
+        from debate.routing import (
+            _resolve_preset,
+            build_model_configs,
+            build_provider_call_fn,
+        )
+
+        # Resolve debate config
+        preset = (
+            getattr(request, "debate_preset", None) if not isinstance(request, dict) else arguments.get("debate_preset")
+        )
+        preset_overrides = _resolve_preset(preset) if preset else {}
+
+        # Build model roster (respects per-tool overrides from DEBATE_MODELS_<TOOL>)
+        tool_key = self.get_name().lower()
+        default_models = _cfg.DEBATE_TOOL_MODELS.get(tool_key, _cfg.DEBATE_DEFAULT_MODELS)
+        model_configs = build_model_configs(request, default_models)
+        if not model_configs:
+            logger.warning(f"[DEBATE] No models configured for {self.get_name()}, falling back to single-model")
+            return None
+
+        # Build debate config
+        from sessions.types import DebateConfig
+
+        debate_config = DebateConfig(
+            max_round=preset_overrides.get("max_round", getattr(request, "debate_max_rounds", _cfg.DEBATE_MAX_ROUNDS)),
+            synthesis_mode=preset_overrides.get("synthesis_mode", getattr(request, "synthesis_mode", "synthesize")),
+            enable_context_requests=preset_overrides.get(
+                "enable_context_requests", getattr(request, "enable_context_requests", True)
+            ),
+            per_model_timeout_ms=_cfg.DEBATE_PER_MODEL_TIMEOUT_MS,
+            summary_strategy=_cfg.DEBATE_SUMMARY_STRATEGY,
+            synthesis_model=getattr(request, "synthesis_model", None),
+            escalation_mode=getattr(request, "escalation_mode", "adaptive"),
+            escalation_confidence_threshold=getattr(request, "escalation_confidence_threshold", None),
+            escalation_complexity_threshold=getattr(request, "escalation_complexity_threshold", None),
+        )
+
+        # ── Round 1: Run tool-specific expert analysis per model in parallel ──
+        logger.info(
+            f"[DEBATE] Running expert analysis for {self.get_name()} with {len(model_configs)} models: "
+            f"{[mc['alias'] + '=' + mc['model'] for mc in model_configs]}"
+        )
+
+        async def _run_for_model(mc: dict) -> tuple[str, dict]:
+            """Run expert analysis for one debate model, returns (alias, result)."""
+            result = await asyncio.to_thread(
+                lambda: asyncio.get_event_loop().run_until_complete(
+                    self._run_expert_analysis_for_model(request, mc["model"])
+                )
+            )
+            return mc["alias"], result
+
+        # Run all models in parallel via asyncio.gather
+        r1_tasks = [self._run_expert_analysis_for_model(request, mc["model"]) for mc in model_configs]
+        r1_raw = await asyncio.gather(*r1_tasks, return_exceptions=True)
+
+        # Collect Round 1 results
+        round1_results: dict[str, str] = {}
+        round1_failures: dict[str, str] = {}
+        for mc, result in zip(model_configs, r1_raw):
+            alias = mc["alias"]
+            if isinstance(result, Exception):
+                round1_failures[alias] = str(result)
+                logger.warning(f"[DEBATE] Expert analysis failed for {alias} ({mc['model']}): {result}")
+            elif result.get("status") == "analysis_error":
+                round1_failures[alias] = result.get("error", "unknown error")
+                logger.warning(f"[DEBATE] Expert analysis error for {alias}: {result.get('error')}")
+            else:
+                round1_results[alias] = self._render_expert_result_as_text(result)
+
+        if not round1_results:
+            logger.error("[DEBATE] All models failed expert analysis, falling back to single-model")
+            return None
+
+        # ── Rounds 2+ and Synthesis: Delegate to existing orchestrator ──
+        session_manager = getattr(self, "_session_manager", None)
+        if not session_manager:
+            logger.error("[DEBATE] No session manager available for debate")
+            return None
+
+        from debate.orchestrator import DebateOrchestrator
+
+        # Build system prompt (same as single-model path uses)
+        base_system_prompt = self.get_system_prompt()
+        capability_augmented_prompt = self._augment_system_prompt_with_capabilities(base_system_prompt, None)
+        language_instruction = self.get_language_instruction()
+        system_prompt = language_instruction + capability_augmented_prompt
+
+        # The user_prompt for Round 2 context is the expert analysis context
+        user_prompt = self.prepare_expert_analysis_context(self.consolidated_findings)
+
+        orchestrator = DebateOrchestrator(session_manager=session_manager)
+        provider_call_fn = build_provider_call_fn()
+
+        debate_result = await orchestrator.run_debate_from_round1_results(
+            task_type=self.get_name(),
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            round1_results=round1_results,
+            round1_failures=round1_failures,
+            model_configs=model_configs,
+            debate_config=debate_config,
+            provider_call_fn=provider_call_fn,
+        )
+
+        # Format using the existing debate formatter
+        from debate.routing import format_debate_result
+
+        return format_debate_result(
+            debate_result=debate_result,
+            debate_config=debate_config,
+            model_configs=model_configs,
+            tool_name=self.get_name(),
+        )
 
     def _process_work_step(self, step_data: dict):
         """

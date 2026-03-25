@@ -248,6 +248,288 @@ class DebateOrchestrator:
             await self.session_manager.update_session(session)
             raise
 
+    async def run_debate_from_round1_results(
+        self,
+        task_type: str,
+        system_prompt: str,
+        user_prompt: str,
+        round1_results: dict[str, str],
+        round1_failures: dict[str, str],
+        model_configs: list[dict[str, Any]],
+        debate_config: Optional[DebateConfig] = None,
+        provider_call_fn: Optional[Callable] = None,
+        available_models: Optional[list[dict[str, Any]]] = None,
+    ) -> DebateResult:
+        """Run debate starting from pre-computed Round 1 results.
+
+        Used by workflow tools where Round 1 = tool-specific expert analysis
+        (not a generic prompt-response).  Reuses all existing Round 2 critique
+        and synthesis logic — only Round 1 dispatch is skipped.
+
+        Args:
+            round1_results: ``{alias: response_text}`` for successful models.
+            round1_failures: ``{alias: error_message}`` for failed models.
+        """
+        dc = debate_config or DebateConfig()
+        trace_id = str(uuid.uuid4())
+        timing = {"round1_ms": 0, "round2_ms": 0, "synthesis_ms": 0}
+
+        # Create session (same as run_debate)
+        session = await self.session_manager.create_session(
+            task_type=task_type,
+            model_configs=model_configs,
+            debate_config=dc,
+        )
+        session.trace_id = trace_id
+        session.shared_context.original_prompt = user_prompt
+        session.shared_context.task_specific_prompt = system_prompt
+
+        runtimes = self.session_manager.get_all_worker_runtimes(session.id)
+
+        # Initialize worker messages with system prompt + inject Round 1
+        for alias, runtime in runtimes.items():
+            runtime.messages = [{"role": "system", "content": system_prompt}]
+            if alias in round1_results:
+                # Inject the expert analysis as if the model had produced it in Round 1
+                runtime.messages.append({"role": "user", "content": user_prompt})
+                runtime.messages.append({"role": "assistant", "content": round1_results[alias]})
+
+        # Build guarded provider call for Round 2 + synthesis
+        guarded_call = self._build_guarded_call(model_configs, provider_call_fn)
+
+        try:
+            return await self._execute_from_round1(
+                session=session,
+                dc=dc,
+                trace_id=trace_id,
+                timing=timing,
+                runtimes=runtimes,
+                guarded_call=guarded_call,
+                user_prompt=user_prompt,
+                round1_ok=round1_results,
+                round1_failed=round1_failures,
+                model_configs=model_configs,
+                provider_call_fn=provider_call_fn,
+                available_models=available_models,
+            )
+        except Exception:
+            session.status = SessionStatus.EXPIRED
+            await self.session_manager.update_session(session)
+            raise
+
+    async def _execute_from_round1(
+        self,
+        session: DebateSession,
+        dc: DebateConfig,
+        trace_id: str,
+        timing: dict,
+        runtimes: dict,
+        guarded_call,
+        user_prompt: str,
+        round1_ok: dict[str, str],
+        round1_failed: dict[str, str],
+        model_configs: list[dict[str, Any]],
+        provider_call_fn,
+        available_models,
+    ) -> DebateResult:
+        """Execute debate from pre-computed Round 1 results (Round 2 + Synthesis).
+
+        Mirrors ``_execute_debate_rounds`` but skips Round 1 dispatch — starts
+        directly from the adversarial critique phase.
+        """
+        # Build warnings from pre-computed failures
+        warnings: list[DebateWarning] = []
+        for alias, reason in round1_failed.items():
+            if alias in session.models:
+                warnings.append(
+                    DebateWarning(
+                        alias=alias,
+                        model=session.models[alias].model_id,
+                        error="expert_analysis_error",
+                        message=reason,
+                    )
+                )
+
+        session.shared_context.round1_responses = round1_ok
+
+        # Build Round 1 result dicts for _build_responses() compatibility
+        r1_results: dict[str, dict] = {}
+        for alias in round1_ok:
+            r1_results[alias] = {
+                "content": round1_ok[alias],
+                "status": "success",
+                "latency_ms": 0,
+                "tokens": {"input": 0, "output": 0},
+            }
+        for alias, reason in round1_failed.items():
+            r1_results[alias] = {
+                "content": "",
+                "status": "error",
+                "error": reason,
+                "latency_ms": 0,
+                "tokens": {"input": 0, "output": 0},
+            }
+
+        # Log Round 1 (pre-computed) to evaluation
+        for alias, r in r1_results.items():
+            if alias in session.models:
+                ms = session.models[alias]
+                await self.eval_logger.log_event(
+                    build_evaluation_record(
+                        event="debate_round",
+                        session_id=session.id,
+                        trace_id=trace_id,
+                        alias=alias,
+                        model=ms.model_id,
+                        provider=ms.provider_name,
+                        task_type=session.task_type,
+                        round_num=1,
+                        input_tokens=0,
+                        output_tokens=0,
+                        latency_ms=0,
+                        status=r.get("status", "error"),
+                        error_message=r.get("error"),
+                    )
+                )
+
+        participation = self._format_participation(len(round1_ok), len(model_configs), round1_failed)
+
+        # ── Round 2: Adversarial Critique (same logic as _execute_debate_rounds) ──
+        round2_participation = ""
+        round2_results: dict[str, dict] = {}
+
+        if dc.max_round >= 2 and len(round1_ok) >= 2:
+            round2_start = time.monotonic()
+            session.round = 2
+
+            r2_tasks = {}
+            for alias in round1_ok:
+                other_responses = {a: c for a, c in round1_ok.items() if a != alias}
+                r2_prompt = build_round2_prompt(
+                    original_prompt=user_prompt,
+                    round1_responses=other_responses,
+                    failed_aliases=round1_failed or None,
+                )
+                r2_tasks[alias] = _execute_round_for_model(
+                    runtime=runtimes[alias],
+                    model_state=session.models[alias],
+                    provider_call_fn=guarded_call,
+                    user_content=r2_prompt,
+                    timeout_ms=dc.per_model_timeout_ms,
+                    round_num=2,
+                )
+
+            gathered2 = await asyncio.gather(
+                *[r2_tasks[a] for a in r2_tasks],
+                return_exceptions=True,
+            )
+            for alias, result in zip(r2_tasks.keys(), gathered2):
+                if isinstance(result, Exception):
+                    round2_results[alias] = {
+                        "content": "",
+                        "status": "error",
+                        "error": str(result),
+                        "latency_ms": 0,
+                        "tokens": {"input": 0, "output": 0},
+                    }
+                else:
+                    round2_results[alias] = result
+
+            timing["round2_ms"] = int((time.monotonic() - round2_start) * 1000)
+
+            for alias, r in round2_results.items():
+                if alias in session.models:
+                    ms = session.models[alias]
+                    await self.eval_logger.log_event(
+                        build_evaluation_record(
+                            event="debate_round",
+                            session_id=session.id,
+                            trace_id=trace_id,
+                            alias=alias,
+                            model=ms.model_id,
+                            provider=ms.provider_name,
+                            task_type=session.task_type,
+                            round_num=2,
+                            input_tokens=r.get("tokens", {}).get("input", 0),
+                            output_tokens=r.get("tokens", {}).get("output", 0),
+                            latency_ms=r.get("latency_ms", 0),
+                            status=r.get("status", "error"),
+                            error_message=r.get("error"),
+                        )
+                    )
+
+            r2_ok = {a for a, r in round2_results.items() if r["status"] == "success"}
+            r2_failed = {a: r.get("error", r["status"]) for a, r in round2_results.items() if r["status"] != "success"}
+            round2_participation = self._format_participation(len(r2_ok), len(round1_ok), r2_failed)
+
+            for alias, reason in r2_failed.items():
+                if alias in session.models:
+                    warnings.append(
+                        DebateWarning(
+                            alias=alias,
+                            model=session.models[alias].model_id,
+                            error="round2_" + round2_results[alias]["status"],
+                            message=reason,
+                        )
+                    )
+        elif dc.max_round < 2:
+            round2_participation = "skipped (max_rounds=1)"
+        else:
+            round2_participation = "skipped (insufficient Round 1 responses)"
+
+        responses = self._build_responses(model_configs, r1_results, round2_results)
+
+        # ── Synthesis (same logic as _execute_debate_rounds) ──
+        synthesis_result = None
+        if len(round1_ok) >= 1 and provider_call_fn:
+            session.status = SessionStatus.SYNTHESIZING
+            synthesis_start = time.monotonic()
+
+            synthesis_result = await self._run_synthesis(
+                dc=dc,
+                user_prompt=user_prompt,
+                round1_ok=round1_ok,
+                round2_results=round2_results,
+                model_configs=model_configs,
+                provider_call_fn=provider_call_fn,
+                available_models=available_models,
+                warnings=warnings,
+                context_requests=[],
+            )
+
+            timing["synthesis_ms"] = int((time.monotonic() - synthesis_start) * 1000)
+
+            synth_model_name = synthesis_result.synthesizer_model if synthesis_result else "unknown"
+            await self.eval_logger.log_event(
+                build_evaluation_record(
+                    event="synthesis",
+                    session_id=session.id,
+                    trace_id=trace_id,
+                    alias="synthesizer",
+                    model=synth_model_name,
+                    provider="auto",
+                    task_type=session.task_type,
+                    round_num=0,
+                    latency_ms=timing["synthesis_ms"],
+                    status="success" if synthesis_result else "error",
+                )
+            )
+
+        session.status = SessionStatus.COMPLETED
+        await self.session_manager.update_session(session)
+
+        return DebateResult(
+            session_id=session.id,
+            trace_id=trace_id,
+            responses=responses,
+            context_requests=[],
+            synthesis=synthesis_result,
+            warnings=warnings,
+            participation=participation,
+            round2_participation=round2_participation,
+            timing=timing,
+        )
+
     async def _execute_debate_rounds(
         self,
         session: DebateSession,
@@ -690,7 +972,9 @@ class DebateOrchestrator:
                     round2_responses=round2_ok or round1_ok,
                     provider_call_fn=synth_call,
                     synthesis_model=synth_model,
-                    context_requests=[cr.model_dump() if hasattr(cr, "model_dump") else cr for cr in (context_requests or [])],
+                    context_requests=[
+                        cr.model_dump() if hasattr(cr, "model_dump") else cr for cr in (context_requests or [])
+                    ],
                 )
         except Exception as e:
             logger.error(f"Synthesis failed: {e}")

@@ -280,7 +280,25 @@ async def route_through_debate(
         provider_call_fn=build_provider_call_fn(),
     )
 
-    # Determine config letter for display
+    return format_debate_result(
+        debate_result=debate_result,
+        debate_config=debate_config,
+        model_configs=model_configs,
+        tool_name=tool_name,
+    )
+
+
+def format_debate_result(
+    debate_result,
+    debate_config,
+    model_configs: list[dict],
+    tool_name: str,
+) -> str:
+    """Format a DebateResult into markdown for display.
+
+    Extracted from ``route_through_debate`` so it can be reused by the
+    workflow mixin's per-model expert analysis debate path.
+    """
     config_letter = _determine_config_letter(debate_config)
 
     config_descriptions = {
@@ -291,21 +309,15 @@ async def route_through_debate(
         "E": "Adaptive intensity (full debate for design, auto-escalation for implementation)",
     }
 
-    # Timing
     t = debate_result.timing
     total_ms = t.get("round1_ms", 0) + t.get("round2_ms", 0) + t.get("synthesis_ms", 0)
     total_secs = total_ms / 1000
 
-    # Model names for compact display
     model_names = ", ".join(r.alias for r in debate_result.responses)
-
-    # Count rounds that actually ran
     has_round2 = any(r.round2_content for r in debate_result.responses)
     rounds_ran = 2 if has_round2 else 1
 
-    # =========================================================================
-    # SECTION 1: Compact process banner (always visible, ~5 lines)
-    # =========================================================================
+    # SECTION 1: Compact process banner
     banner = []
     banner.append(f"## Debate Result — Config {config_letter}: {config_descriptions.get(config_letter, 'Custom')}")
     banner.append("")
@@ -319,7 +331,6 @@ async def route_through_debate(
         + ")"
     )
 
-    # Participation — only note if something went wrong
     r1_part = debate_result.participation
     r2_part = debate_result.round2_participation
     num_models = len(debate_result.responses)
@@ -328,16 +339,13 @@ async def route_through_debate(
     if has_round2 and r2_part and r2_part != f"{num_models}/{num_models}":
         banner.append(f"> **R2 Participation**: {r2_part}")
 
-    # Warnings — surface them immediately
     if debate_result.warnings:
         for w in debate_result.warnings:
             banner.append(f"> ⚠️ {w.alias} ({w.model}): {w.message}")
 
     banner.append("")
 
-    # =========================================================================
-    # SECTION 2: Synthesis (the answer — what the user cares about most)
-    # =========================================================================
+    # SECTION 2: Synthesis
     synthesis_section = ""
     if debate_result.synthesis:
         synth = debate_result.synthesis
@@ -359,9 +367,7 @@ async def route_through_debate(
             "## Synthesis\n\nNo synthesis produced — insufficient responses or synthesis model unavailable.\n"
         )
 
-    # =========================================================================
-    # SECTION 3: Round summaries (one-liners per model, quick scan)
-    # =========================================================================
+    # SECTION 3: Round summaries
     summary_parts = []
     summary_parts.append("\n---\n")
     summary_parts.append("## Round Summaries\n")
@@ -386,7 +392,6 @@ async def route_through_debate(
     elif debate_config.max_round >= 2:
         summary_parts.append("**Round 2**: Skipped (insufficient Round 1 responses)\n")
 
-    # Context requests — compact
     if debate_result.context_requests:
         summary_parts.append(f"**Context Requests** ({len(debate_result.context_requests)}):")
         for cr in debate_result.context_requests:
@@ -396,14 +401,11 @@ async def route_through_debate(
             summary_parts.append(f"  - [{cr_type}] `{cr_path}` (by {cr_who})")
         summary_parts.append("")
 
-    # =========================================================================
-    # SECTION 4: Full round details (for deep-dive / ctrl-o expansion)
-    # =========================================================================
+    # SECTION 4: Full round details
     details_parts = []
     details_parts.append("\n---\n")
     details_parts.append("## Full Round Details\n")
 
-    # Round 1 full content
     details_parts.append("### Round 1: Independent Analysis\n")
     for r in debate_result.responses:
         status_icon = "✅" if r.status == "success" else "⚠️" if r.status == "partial" else "❌"
@@ -415,7 +417,6 @@ async def route_through_debate(
         else:
             details_parts.append(f"*No response ({r.status})*\n")
 
-    # Round 2 full content
     if has_round2:
         details_parts.append("\n### Round 2: Adversarial Critique\n")
         for r in debate_result.responses:
@@ -423,7 +424,6 @@ async def route_through_debate(
                 details_parts.append(f"#### {r.alias} ({r.model}) — Critique\n")
                 details_parts.append(r.round2_content + "\n")
 
-    # Config details (technical metadata at the very end)
     details_parts.append("\n---\n")
     details_parts.append(
         f"<details><summary>Config &amp; Session Details</summary>\n\n"
@@ -438,11 +438,5 @@ async def route_through_debate(
         f"\n</details>\n"
     )
 
-    # =========================================================================
-    # Assemble: Banner → Synthesis → Round Summaries → Full Details
-    # =========================================================================
     full_content = "\n".join(banner) + synthesis_section + "\n".join(summary_parts) + "\n".join(details_parts)
-
-    # Return as PLAIN MARKDOWN TEXT — not ToolOutput JSON.
-    # This ensures Claude renders it directly instead of summarizing JSON.
     return full_content
