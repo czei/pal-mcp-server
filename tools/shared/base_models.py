@@ -153,8 +153,7 @@ DEBATE_FIELD_DESCRIPTIONS = {
         "receive their prior state from this session."
     ),
     "debate_max_rounds": (
-        "Maximum debate rounds (1 = independent only, 2 = independent + adversarial). "
-        "Default: 2."
+        "Maximum debate rounds (1 = independent only, 2 = independent + adversarial). " "Default: 2."
     ),
     "synthesis_mode": (
         "How to combine model responses. 'synthesize' (default): merge perspectives "
@@ -176,12 +175,9 @@ DEBATE_FIELD_DESCRIPTIONS = {
         "Below this value triggers escalation."
     ),
     "escalation_complexity_threshold": (
-        "Per-call override of global escalation complexity threshold. "
-        "At or above this value triggers escalation."
+        "Per-call override of global escalation complexity threshold. " "At or above this value triggers escalation."
     ),
-    "synthesis_model": (
-        "Override model for synthesis step. Default: auto-select non-participant."
-    ),
+    "synthesis_model": ("Override model for synthesis step. Default: auto-select non-participant."),
 }
 
 
@@ -190,9 +186,7 @@ class DebateModelConfig(BaseModel):
 
     alias: str = Field(..., description="Human-readable name for this model")
     model: str = Field(..., description="Model identifier (e.g., 'gpt-4o')")
-    temperature: Optional[float] = Field(
-        None, ge=0.0, le=1.0, description="Optional temperature override"
-    )
+    temperature: Optional[float] = Field(None, ge=0.0, le=1.0, description="Optional temperature override")
 
 
 class DebateCapableRequest(BaseModel):
@@ -206,37 +200,27 @@ class DebateCapableRequest(BaseModel):
     include these fields (FR-026).
     """
 
-    debate_mode: Optional[bool] = Field(
-        False, description=DEBATE_FIELD_DESCRIPTIONS["debate_mode"]
-    )
+    debate_mode: Optional[bool] = Field(False, description=DEBATE_FIELD_DESCRIPTIONS["debate_mode"])
     debate_models: Optional[list[DebateModelConfig]] = Field(
         None, description=DEBATE_FIELD_DESCRIPTIONS["debate_models"]
     )
-    session_id: Optional[str] = Field(
-        None, description=DEBATE_FIELD_DESCRIPTIONS["session_id"]
-    )
-    debate_max_rounds: Optional[int] = Field(
-        2, ge=1, description=DEBATE_FIELD_DESCRIPTIONS["debate_max_rounds"]
-    )
-    synthesis_mode: Optional[str] = Field(
-        "synthesize", description=DEBATE_FIELD_DESCRIPTIONS["synthesis_mode"]
-    )
+    session_id: Optional[str] = Field(None, description=DEBATE_FIELD_DESCRIPTIONS["session_id"])
+    debate_max_rounds: Optional[int] = Field(2, ge=1, description=DEBATE_FIELD_DESCRIPTIONS["debate_max_rounds"])
+    synthesis_mode: Optional[str] = Field("synthesize", description=DEBATE_FIELD_DESCRIPTIONS["synthesis_mode"])
     enable_context_requests: Optional[bool] = Field(
         True, description=DEBATE_FIELD_DESCRIPTIONS["enable_context_requests"]
     )
-    escalation_mode: Optional[str] = Field(
-        "adaptive", description=DEBATE_FIELD_DESCRIPTIONS["escalation_mode"]
-    )
+    escalation_mode: Optional[str] = Field("adaptive", description=DEBATE_FIELD_DESCRIPTIONS["escalation_mode"])
     escalation_confidence_threshold: Optional[float] = Field(
-        None, ge=0.0, le=1.0,
+        None,
+        ge=0.0,
+        le=1.0,
         description=DEBATE_FIELD_DESCRIPTIONS["escalation_confidence_threshold"],
     )
     escalation_complexity_threshold: Optional[str] = Field(
         None, description=DEBATE_FIELD_DESCRIPTIONS["escalation_complexity_threshold"]
     )
-    synthesis_model: Optional[str] = Field(
-        None, description=DEBATE_FIELD_DESCRIPTIONS["synthesis_model"]
-    )
+    synthesis_model: Optional[str] = Field(None, description=DEBATE_FIELD_DESCRIPTIONS["synthesis_model"])
     debate_preset: Optional[str] = Field(
         None,
         description=(

@@ -96,7 +96,9 @@ async def synthesize(
         SynthesisResult with agreement/disagreement/recommendations.
     """
     prompt = build_synthesis_prompt(
-        original_prompt, round1_responses, round2_responses,
+        original_prompt,
+        round1_responses,
+        round2_responses,
         context_requests=context_requests,
     )
 

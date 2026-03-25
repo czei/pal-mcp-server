@@ -199,15 +199,12 @@ class SchemaBuilder:
         },
         "session_id": {
             "type": "string",
-            "description": (
-                "Existing debate session ID for follow-up context."
-            ),
+            "description": ("Existing debate session ID for follow-up context."),
         },
         "debate_max_rounds": {
             "type": "integer",
             "description": (
-                "Maximum debate rounds (1 = independent only, "
-                "2 = independent + adversarial). Default: 2."
+                "Maximum debate rounds (1 = independent only, " "2 = independent + adversarial). Default: 2."
             ),
             "default": 2,
         },
@@ -215,17 +212,13 @@ class SchemaBuilder:
             "type": "string",
             "enum": ["synthesize", "select_best"],
             "description": (
-                "'synthesize': merge perspectives. 'select_best': score "
-                "each response 1-10, return highest-scoring."
+                "'synthesize': merge perspectives. 'select_best': score " "each response 1-10, return highest-scoring."
             ),
             "default": "synthesize",
         },
         "enable_context_requests": {
             "type": "boolean",
-            "description": (
-                "Whether Round 1 includes context request instructions. "
-                "Default: true."
-            ),
+            "description": ("Whether Round 1 includes context request instructions. " "Default: true."),
             "default": True,
         },
         "escalation_mode": {
@@ -250,18 +243,21 @@ class SchemaBuilder:
         },
         "synthesis_model": {
             "type": "string",
-            "description": (
-                "Override model for synthesis. Default: auto-select "
-                "non-participant."
-            ),
+            "description": ("Override model for synthesis. Default: auto-select " "non-participant."),
         },
         "debate_preset": {
             "type": "string",
             "enum": [
-                "ensemble", "pick_best", "select",
-                "debate", "adversarial",
-                "full", "full_debate", "research",
-                "quick", "parallel",
+                "ensemble",
+                "pick_best",
+                "select",
+                "debate",
+                "adversarial",
+                "full",
+                "full_debate",
+                "research",
+                "quick",
+                "parallel",
             ],
             "description": (
                 "Shorthand for common debate configurations. "

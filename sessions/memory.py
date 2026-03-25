@@ -130,9 +130,7 @@ def _compress_messages(
 
     recent_count = _cfg.SESSION_MAX_RECENT_EXCHANGES * 2  # pairs of user+assistant (fix #6)
     original_exchanges = [
-        m
-        for m in messages
-        if m["role"] != "system" and "[COMPRESSED SESSION CONTEXT" not in m.get("content", "")
+        m for m in messages if m["role"] != "system" and "[COMPRESSED SESSION CONTEXT" not in m.get("content", "")
     ]
     if len(original_exchanges) > recent_count:
         new_messages.extend(original_exchanges[-recent_count:])

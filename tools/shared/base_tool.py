@@ -168,12 +168,17 @@ class BaseTool(ABC):
 
     # Tools that should include escalation signal instructions in single-model mode
     ESCALATION_APPLICABLE_TOOLS = {
-        "codereview", "precommit", "refactor", "secaudit", "analyze",
+        "codereview",
+        "precommit",
+        "refactor",
+        "secaudit",
+        "analyze",
     }
 
     def _should_include_escalation_instruction(self, request) -> bool:
         """Check if this tool should append escalation signal instructions."""
         import config as _cfg
+
         if not _cfg.DEBATE_FEATURE_ENABLED:
             return False
         # Only in single-model mode (debate_mode=false)

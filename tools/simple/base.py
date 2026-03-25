@@ -447,6 +447,7 @@ class SimpleTool(BaseTool):
             # Append escalation signal instruction for applicable review tools (T041)
             if self._should_include_escalation_instruction(request):
                 from debate.escalation import ESCALATION_SIGNAL_INSTRUCTION
+
                 system_prompt += ESCALATION_SIGNAL_INSTRUCTION
 
             # Generate AI response using the provider
@@ -498,6 +499,7 @@ class SimpleTool(BaseTool):
                     # Return debate result — skip single-model path
                     # debate_result is a JSON string; wrap as TextContent
                     from mcp.types import TextContent
+
                     return [TextContent(type="text", text=debate_result)]
                 # None means no models configured — fall through to single-model
 
@@ -529,10 +531,7 @@ class SimpleTool(BaseTool):
 
                 # Auto-escalation check for adaptive review (T044)
                 escalation_mode = arguments.get("escalation_mode", "adaptive")
-                if (
-                    self._should_include_escalation_instruction(request)
-                    and escalation_mode == "adaptive"
-                ):
+                if self._should_include_escalation_instruction(request) and escalation_mode == "adaptive":
                     from debate.escalation import evaluate_escalation, parse_escalation_signal
 
                     signal = parse_escalation_signal(raw_text)
@@ -550,6 +549,7 @@ class SimpleTool(BaseTool):
                         )
                         if debate_result is not None:
                             from mcp.types import TextContent
+
                             return [TextContent(type="text", text=debate_result)]
 
                 logger.info(f"✅ {self.get_name()} tool completed successfully")

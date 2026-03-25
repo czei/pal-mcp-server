@@ -166,22 +166,17 @@ def build_synthesis_prompt(
     if context_requests:
         parts.append("\n## Information Requested Between Rounds\n")
         parts.append(
-            "After Round 1, analysts requested the following additional "
-            "information to improve their analysis:\n"
+            "After Round 1, analysts requested the following additional " "information to improve their analysis:\n"
         )
         for cr in context_requests:
             cr_type = cr.get("artifact_type", "file")
             cr_path = cr.get("path", "?")
             cr_who = cr.get("requested_by", "?")
             cr_rationale = cr.get("rationale", "")
-            parts.append(
-                f"- **{cr_who}** requested [{cr_type}] `{cr_path}`: {cr_rationale}"
-            )
+            parts.append(f"- **{cr_who}** requested [{cr_type}] `{cr_path}`: {cr_rationale}")
         parts.append("")
     else:
-        parts.append(
-            "\n*No additional information was requested between rounds.*\n"
-        )
+        parts.append("\n*No additional information was requested between rounds.*\n")
 
     parts.append("\n## Round 2: Adversarial Critique\n")
     for alias, response in round2_responses.items():

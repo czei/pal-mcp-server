@@ -422,9 +422,7 @@ class ModelDebateResponse(BaseModel):
     round1_content: str = ""
     round2_content: Optional[str] = None
     latency_ms: int = 0
-    tokens: dict[str, int] = Field(
-        default_factory=lambda: {"input": 0, "output": 0}
-    )
+    tokens: dict[str, int] = Field(default_factory=lambda: {"input": 0, "output": 0})
     status: str = "success"  # "success", "partial", "failed"
 
 
