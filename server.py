@@ -287,6 +287,7 @@ if _DEBATE_ENABLED:
     from tools.destroy_session import DestroySessionTool
     from tools.follow_up import FollowUpTool
     from tools.list_sessions import ListSessionsTool
+
     TOOLS["follow_up"] = FollowUpTool()
     TOOLS["compare_models"] = CompareModelsTool()
     TOOLS["list_sessions"] = ListSessionsTool()
@@ -401,7 +402,14 @@ def configure_providers():
     """
     # Log environment variable status for debugging
     logger.debug("Checking environment variables for API keys...")
-    api_keys_to_check = ["OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY", "CUSTOM_API_URL"]
+    api_keys_to_check = [
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY",
+        "XAI_API_KEY",
+        "MINIMAX_API_KEY",
+        "CUSTOM_API_URL",
+    ]
     for key in api_keys_to_check:
         value = get_env(key)
         logger.debug(f"  {key}: {'[PRESENT]' if value else '[MISSING]'}")
@@ -410,6 +418,7 @@ def configure_providers():
     from providers.custom import CustomProvider
     from providers.dial import DIALModelProvider
     from providers.gemini import GeminiModelProvider
+    from providers.minimax import MiniMaxModelProvider
     from providers.openai import OpenAIModelProvider
     from providers.openrouter import OpenRouterProvider
     from providers.shared import ProviderType
@@ -469,6 +478,13 @@ def configure_providers():
         has_native_apis = True
         logger.info("X.AI API key found - GROK models available")
 
+    # Check for MiniMax API key
+    minimax_key = get_env("MINIMAX_API_KEY")
+    if minimax_key and minimax_key != "your_minimax_api_key_here":
+        valid_providers.append("MiniMax")
+        has_native_apis = True
+        logger.info("MiniMax API key found - MiniMax models available")
+
     # Check for DIAL API key
     dial_key = get_env("DIAL_API_KEY")
     if dial_key and dial_key != "your_dial_api_key_here":
@@ -527,6 +543,10 @@ def configure_providers():
             ModelProviderRegistry.register_provider(ProviderType.XAI, XAIModelProvider)
             registered_providers.append(ProviderType.XAI.value)
             logger.debug(f"Registered provider: {ProviderType.XAI.value}")
+        if minimax_key and minimax_key != "your_minimax_api_key_here":
+            ModelProviderRegistry.register_provider(ProviderType.MINIMAX, MiniMaxModelProvider)
+            registered_providers.append(ProviderType.MINIMAX.value)
+            logger.debug(f"Registered provider: {ProviderType.MINIMAX.value}")
         if dial_key and dial_key != "your_dial_api_key_here":
             ModelProviderRegistry.register_provider(ProviderType.DIAL, DIALModelProvider)
             registered_providers.append(ProviderType.DIAL.value)
