@@ -221,6 +221,7 @@ class ModelProvider(ABC):
 
         retryable_indicators = [
             "timeout",
+            "timed out",  # openai.APITimeoutError renders as "Request timed out."
             "connection",
             "temporary",
             "unavailable",

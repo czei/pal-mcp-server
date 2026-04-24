@@ -12,6 +12,7 @@ and inherit all the conversation, file processing, and model handling
 capabilities from BaseTool.
 """
 
+import asyncio
 from abc import abstractmethod
 from typing import Any, Optional
 
@@ -19,6 +20,7 @@ from tools.shared.base_models import ToolRequest
 from tools.shared.base_tool import BaseTool
 from tools.shared.exceptions import ToolExecutionError
 from tools.shared.schema_builders import SchemaBuilder
+from utils.mcp_progress import report_progress
 
 
 class SimpleTool(BaseTool):
@@ -504,7 +506,15 @@ class SimpleTool(BaseTool):
                 # None means no models configured — fall through to single-model
 
             # Generate content with provider abstraction (single-model path)
-            model_response = provider.generate_content(
+            # Offload the blocking HTTP call to a thread so the asyncio event
+            # loop stays free for other MCP tool calls (e.g. list_sessions).
+            await report_progress(
+                0,
+                total=1,
+                message=f"Calling {self._current_model_name}...",
+            )
+            model_response = await asyncio.to_thread(
+                provider.generate_content,
                 prompt=prompt,
                 model_name=self._current_model_name,
                 system_prompt=system_prompt,
@@ -512,6 +522,7 @@ class SimpleTool(BaseTool):
                 thinking_mode=thinking_mode if supports_thinking else None,
                 images=images if images else None,
             )
+            await report_progress(1, total=1, message=f"{self._current_model_name} responded")
 
             logger.info(f"Received response from {provider.get_provider_type().value} API for {self.get_name()}")
 
@@ -585,7 +596,8 @@ class SimpleTool(BaseTool):
                         retry_prompt = f"{original_prompt}\n\nIMPORTANT: Please provide a substantive response. If you cannot respond to the above request, please explain why and suggest alternatives."
 
                         try:
-                            retry_response = provider.generate_content(
+                            retry_response = await asyncio.to_thread(
+                                provider.generate_content,
                                 prompt=retry_prompt,
                                 model_name=self._current_model_name,
                                 system_prompt=system_prompt,

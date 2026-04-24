@@ -20,6 +20,7 @@ Features:
 - Comprehensive type annotations for IDE support
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -1565,8 +1566,11 @@ class BaseWorkflowMixin(ABC):
             # Build the fully-assembled call via the shared helper
             call_params = self._build_expert_analysis_call(request, self._model_context)
 
-            # Generate AI response
-            model_response = provider.generate_content(
+            # Generate AI response. Offload the blocking HTTP call to a thread
+            # so the asyncio event loop stays free for other MCP tool calls
+            # (e.g. list_sessions) while expert analysis is running.
+            model_response = await asyncio.to_thread(
+                provider.generate_content,
                 prompt=call_params["prompt"],
                 model_name=model_name,
                 system_prompt=call_params["system_prompt"],
@@ -1604,7 +1608,8 @@ class BaseWorkflowMixin(ABC):
             finally:
                 self._model_context = saved_ctx
 
-            model_response = provider.generate_content(
+            model_response = await asyncio.to_thread(
+                provider.generate_content,
                 prompt=call_params["prompt"],
                 model_name=model_id,
                 system_prompt=call_params["system_prompt"],

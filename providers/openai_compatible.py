@@ -814,6 +814,7 @@ class OpenAICompatibleProvider(ModelProvider):
         # For non-429 errors, check if they're retryable
         retryable_indicators = [
             "timeout",
+            "timed out",  # openai.APITimeoutError renders as "Request timed out."
             "connection",
             "network",
             "temporary",

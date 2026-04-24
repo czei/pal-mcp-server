@@ -45,6 +45,7 @@ from tools.models import (
     DebateWarning,
     ModelDebateResponse,
 )
+from utils.mcp_progress import report_progress
 
 logger = logging.getLogger(__name__)
 
@@ -394,6 +395,16 @@ class DebateOrchestrator:
 
         participation = self._format_participation(len(round1_ok), len(model_configs), round1_failed)
 
+        # Progress plan for workflow-from-round1 path: Round 1 already done
+        # upstream (tool-specific expert analysis). Total = Round 2 models + synthesis.
+        r2_count = len(round1_ok) if dc.max_round >= 2 and len(round1_ok) >= 2 else 0
+        total_steps = float(r2_count + 1)
+        progress_counter = {"done": 0.0}
+
+        async def tick(message: str) -> None:
+            progress_counter["done"] += 1
+            await report_progress(progress_counter["done"], total=total_steps, message=message)
+
         # ── Round 2: Adversarial Critique (same logic as _execute_debate_rounds) ──
         round2_participation = ""
         round2_results: dict[str, dict] = {}
@@ -401,6 +412,26 @@ class DebateOrchestrator:
         if dc.max_round >= 2 and len(round1_ok) >= 2:
             round2_start = time.monotonic()
             session.round = 2
+
+            await report_progress(
+                0,
+                total=total_steps,
+                message=f"Debate Round 2: critique pass ({len(round1_ok)} models)",
+            )
+
+            async def _round2_for(alias: str, r2_prompt: str):
+                try:
+                    res = await _execute_round_for_model(
+                        runtime=runtimes[alias],
+                        model_state=session.models[alias],
+                        provider_call_fn=guarded_call,
+                        user_content=r2_prompt,
+                        timeout_ms=dc.per_model_timeout_ms,
+                        round_num=2,
+                    )
+                finally:
+                    await tick(f"Round 2: {alias} done")
+                return res
 
             r2_tasks = {}
             for alias in round1_ok:
@@ -410,14 +441,7 @@ class DebateOrchestrator:
                     round1_responses=other_responses,
                     failed_aliases=round1_failed or None,
                 )
-                r2_tasks[alias] = _execute_round_for_model(
-                    runtime=runtimes[alias],
-                    model_state=session.models[alias],
-                    provider_call_fn=guarded_call,
-                    user_content=r2_prompt,
-                    timeout_ms=dc.per_model_timeout_ms,
-                    round_num=2,
-                )
+                r2_tasks[alias] = _round2_for(alias, r2_prompt)
 
             gathered2 = await asyncio.gather(
                 *[r2_tasks[a] for a in r2_tasks],
@@ -485,6 +509,12 @@ class DebateOrchestrator:
             session.status = SessionStatus.SYNTHESIZING
             synthesis_start = time.monotonic()
 
+            await report_progress(
+                progress_counter["done"],
+                total=total_steps,
+                message="Synthesizing debate result",
+            )
+
             synthesis_result = await self._run_synthesis(
                 dc=dc,
                 user_prompt=user_prompt,
@@ -496,6 +526,8 @@ class DebateOrchestrator:
                 warnings=warnings,
                 context_requests=[],
             )
+
+            await tick("Synthesis complete")
 
             timing["synthesis_ms"] = int((time.monotonic() - synthesis_start) * 1000)
 
@@ -545,6 +577,15 @@ class DebateOrchestrator:
     ) -> DebateResult:
         """Execute the actual debate rounds. Extracted for try/finally in run_debate."""
 
+        # Progress plan: 1 step per (model × round) + 1 step for synthesis.
+        # Progress is best-effort — no-op if client didn't send a progressToken.
+        total_steps = float(len(model_configs) * max(dc.max_round, 1) + 1)
+        progress_counter = {"done": 0.0}
+
+        async def tick(message: str) -> None:
+            progress_counter["done"] += 1
+            await report_progress(progress_counter["done"], total=total_steps, message=message)
+
         # ── Round 1: Independent Analysis (parallel) ──
         round1_start = time.monotonic()
         session.round = 1
@@ -553,18 +594,29 @@ class DebateOrchestrator:
         if dc.enable_context_requests:
             r1_user_content += build_context_request_instruction()
 
-        # Dispatch Round 1 to all models in parallel
-        r1_tasks = {
-            alias: _execute_round_for_model(
-                runtime=runtimes[alias],
-                model_state=session.models[alias],
-                provider_call_fn=guarded_call,
-                user_content=r1_user_content,
-                timeout_ms=dc.per_model_timeout_ms,
-                round_num=1,
-            )
-            for alias in runtimes
-        }
+        await report_progress(
+            0,
+            total=total_steps,
+            message=f"Debate Round 1: dispatching to {len(runtimes)} models",
+        )
+
+        # Dispatch Round 1 to all models in parallel; wrap each so we can
+        # emit a progress tick as each model completes.
+        async def _round1_for(alias: str):
+            try:
+                result = await _execute_round_for_model(
+                    runtime=runtimes[alias],
+                    model_state=session.models[alias],
+                    provider_call_fn=guarded_call,
+                    user_content=r1_user_content,
+                    timeout_ms=dc.per_model_timeout_ms,
+                    round_num=1,
+                )
+            finally:
+                await tick(f"Round 1: {alias} done")
+            return result
+
+        r1_tasks = {alias: _round1_for(alias) for alias in runtimes}
         r1_results = {}
         gathered = await asyncio.gather(
             *[r1_tasks[a] for a in r1_tasks],
@@ -645,6 +697,26 @@ class DebateOrchestrator:
             round2_start = time.monotonic()
             session.round = 2
 
+            await report_progress(
+                progress_counter["done"],
+                total=total_steps,
+                message=f"Debate Round 2: critique pass ({len(round1_ok)} models)",
+            )
+
+            async def _round2_for(alias: str, r2_prompt: str):
+                try:
+                    res = await _execute_round_for_model(
+                        runtime=runtimes[alias],
+                        model_state=session.models[alias],
+                        provider_call_fn=guarded_call,
+                        user_content=r2_prompt,
+                        timeout_ms=dc.per_model_timeout_ms,
+                        round_num=2,
+                    )
+                finally:
+                    await tick(f"Round 2: {alias} done")
+                return res
+
             r2_tasks = {}
             for alias in round1_ok:
                 # Each model sees all OTHER models' Round 1 responses
@@ -654,14 +726,7 @@ class DebateOrchestrator:
                     round1_responses=other_responses,
                     failed_aliases=round1_failed or None,
                 )
-                r2_tasks[alias] = _execute_round_for_model(
-                    runtime=runtimes[alias],
-                    model_state=session.models[alias],
-                    provider_call_fn=guarded_call,
-                    user_content=r2_prompt,
-                    timeout_ms=dc.per_model_timeout_ms,
-                    round_num=2,
-                )
+                r2_tasks[alias] = _round2_for(alias, r2_prompt)
 
             gathered2 = await asyncio.gather(
                 *[r2_tasks[a] for a in r2_tasks],
@@ -730,6 +795,12 @@ class DebateOrchestrator:
             session.status = SessionStatus.SYNTHESIZING
             synthesis_start = time.monotonic()
 
+            await report_progress(
+                progress_counter["done"],
+                total=total_steps,
+                message="Synthesizing debate result",
+            )
+
             synthesis_result = await self._run_synthesis(
                 dc=dc,
                 user_prompt=user_prompt,
@@ -741,6 +812,8 @@ class DebateOrchestrator:
                 warnings=warnings,
                 context_requests=all_context_requests,
             )
+
+            await tick("Synthesis complete")
 
             timing["synthesis_ms"] = int((time.monotonic() - synthesis_start) * 1000)
 
