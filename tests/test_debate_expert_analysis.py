@@ -6,12 +6,10 @@ temperature validation, etc.) rather than a generic flat prompt.
 """
 
 import json
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from providers.shared import ModelCapabilities, ProviderType, RangeTemperatureConstraint
 from tests.mock_helpers import create_mock_provider
 
 # ─── Helpers ────────────────────────────────────────────────────────────
