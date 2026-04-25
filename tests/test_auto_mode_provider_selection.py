@@ -97,9 +97,9 @@ class TestAutoModeProviderSelection:
             fast_response = ModelProviderRegistry.get_preferred_fallback_model(ToolModelCategory.FAST_RESPONSE)
             balanced = ModelProviderRegistry.get_preferred_fallback_model(ToolModelCategory.BALANCED)
 
-            # Should select appropriate OpenAI models based on new preference order
-            assert extended_reasoning == "gpt-5.3-codex"
-            assert fast_response == "gpt-5.2"
+            # Cost-balanced selection: premium for EXTENDED, mini for FAST, frontier-mid for BALANCED
+            assert extended_reasoning == "gpt-5.5-pro"
+            assert fast_response == "gpt-5.4-nano"
             assert balanced == "gpt-5.2"
 
         finally:

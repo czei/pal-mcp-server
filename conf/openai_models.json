@@ -26,6 +26,56 @@
   },
   "models": [
     {
+      "model_name": "gpt-5.5-pro",
+      "friendly_name": "OpenAI (GPT-5.5 Pro)",
+      "aliases": [
+        "gpt5.5-pro",
+        "gpt5.5pro",
+        "5.5-pro",
+        "chatgpt-5.5-pro"
+      ],
+      "intelligence_score": 20,
+      "description": "GPT-5.5 Pro (1.05M context, 128K output) - Smartest OpenAI model with maximum reasoning depth",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": false,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "high",
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "gpt-5.5",
+      "friendly_name": "OpenAI (GPT-5.5)",
+      "aliases": [
+        "gpt5.5",
+        "5.5"
+      ],
+      "intelligence_score": 19,
+      "description": "GPT-5.5 (1.05M context, 128K output) - Latest frontier reasoning model with extended context",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "medium",
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
       "model_name": "gpt-5.4-pro",
       "friendly_name": "OpenAI (GPT-5.4 Pro)",
       "aliases": [
@@ -34,8 +84,8 @@
         "5.4-pro",
         "chatgpt-5.4-pro"
       ],
-      "intelligence_score": 20,
-      "description": "GPT-5.4 Pro (1.05M context, 128K output) - Smartest OpenAI model with maximum reasoning depth",
+      "intelligence_score": 19,
+      "description": "GPT-5.4 Pro (1.05M context, 128K output) - Previous-gen Pro reasoning model",
       "context_window": 1050000,
       "max_output_tokens": 128000,
       "supports_extended_thinking": true,
@@ -405,27 +455,6 @@
       "supports_images": true,
       "supports_temperature": true,
       "max_image_size_mb": 20.0,
-      "temperature_constraint": "fixed"
-    },
-    {
-      "model_name": "o3-pro",
-      "friendly_name": "OpenAI (O3-Pro)",
-      "aliases": [
-        "o3pro"
-      ],
-      "intelligence_score": 15,
-      "description": "Professional-grade reasoning with advanced capabilities (200K context)",
-      "context_window": 200000,
-      "max_output_tokens": 65536,
-      "supports_extended_thinking": false,
-      "supports_system_prompts": true,
-      "supports_streaming": true,
-      "supports_function_calling": true,
-      "supports_json_mode": true,
-      "supports_images": true,
-      "supports_temperature": false,
-      "max_image_size_mb": 20.0,
-      "use_openai_response_api": true,
       "temperature_constraint": "fixed"
     },
     {

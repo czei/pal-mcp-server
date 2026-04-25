@@ -113,19 +113,24 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
                     return model
             return None
 
+        # Cost-balanced policy:
+        # - EXTENDED_REASONING reaches for premium Pro models (user explicitly asked for depth).
+        # - BALANCED defaults to a frontier-but-not-bleeding-edge full model.
+        # - FAST_RESPONSE prefers cheap mini/nano variants — most tool calls are routine.
         if category == ToolModelCategory.EXTENDED_REASONING:
             preferred = find_first(
                 [
+                    "gpt-5.5-pro",
+                    "gpt-5.4-pro",
+                    "gpt-5.5",
+                    "gpt-5.4",
                     "gpt-5.3-codex",
+                    "gpt-5.2-pro",
                     "gpt-5.2",
                     "gpt-5.1-codex",
                     "gpt-5-codex",
-                    "gpt-5.2-pro",
-                    "o3-pro",
                     "gpt-5",
                     "o3",
-                    "gpt-5.4-pro",
-                    "gpt-5.4",
                 ]
             )
             return preferred if preferred else allowed_models[0]
@@ -133,20 +138,20 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
         elif category == ToolModelCategory.FAST_RESPONSE:
             preferred = find_first(
                 [
-                    "gpt-5.2",
-                    "gpt-5.1-codex-mini",
-                    "gpt-5",
-                    "gpt-5-mini",
+                    "gpt-5.4-nano",
                     "gpt-5-nano",
+                    "gpt-5.4-mini",
+                    "gpt-5.1-codex-mini",
+                    "gpt-5-mini",
                     "o4-mini",
                     "o3-mini",
-                    "gpt-5.4-nano",
-                    "gpt-5.4-mini",
+                    "gpt-5.2",
+                    "gpt-5",
                 ]
             )
             return preferred if preferred else allowed_models[0]
 
-        else:  # BALANCED or default
+        else:  # BALANCED or default — frontier capability at mid-tier cost
             preferred = find_first(
                 [
                     "gpt-5.2",
@@ -154,12 +159,11 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
                     "gpt-5.1-codex",
                     "gpt-5",
                     "gpt-5-codex",
-                    "gpt-5.2-pro",
                     "gpt-5-mini",
                     "o4-mini",
                     "o3-mini",
                     "gpt-5.4",
-                    "gpt-5.4-mini",
+                    "gpt-5.5",
                 ]
             )
             return preferred if preferred else allowed_models[0]
