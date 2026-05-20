@@ -100,8 +100,8 @@ def diff_one(provider: str) -> dict:
     return {
         "provider": provider,
         "conf_file": conf_file,
-        "stale": sorted(local - live),   # in conf but not served
-        "missing": sorted(live - local), # served but not in conf
+        "stale": sorted(local - live),  # in conf but not served
+        "missing": sorted(live - local),  # served but not in conf
         "common": sorted(local & live),
     }
 

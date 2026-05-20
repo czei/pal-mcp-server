@@ -280,7 +280,7 @@ TOOLS = {
 }
 
 # Register debate tools if feature enabled
-from config import DEBATE_FEATURE_ENABLED as _DEBATE_ENABLED
+from config import DEBATE_FEATURE_ENABLED as _DEBATE_ENABLED  # noqa: E402
 
 if _DEBATE_ENABLED:
     from tools.compare_models import CompareModelsTool
