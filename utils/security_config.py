@@ -5,6 +5,7 @@ This module contains security-related constants and configurations
 for file access control.
 """
 
+import os
 from pathlib import Path
 
 # Dangerous system paths - block these AND all their subdirectories
@@ -120,6 +121,12 @@ def is_dangerous_path(path: Path) -> bool:
     """
     try:
         resolved = path.resolve()
+        # Lexically-normalized absolute form (no symlink resolution). Without this,
+        # a symlink under a dangerous directory pointing outward (e.g. macOS
+        # /usr/local/bin/python -> /Library/Frameworks/...) would bypass the check
+        # since `.resolve()` already followed the symlink out of /usr.
+        lexical = Path(os.path.normpath(str(path if path.is_absolute() else path.absolute())))
+        candidates = {resolved, lexical}
 
         def _dangerous_variants(p: Path) -> set[Path]:
             variants = {p}
@@ -146,15 +153,16 @@ def is_dangerous_path(path: Path) -> bool:
                 # is_relative_to() correctly handles both exact matches and subdirectories.
                 # Resolving the dangerous base path also handles platform symlinks
                 # (e.g., macOS /etc -> /private/etc, /var -> /private/var).
-                if resolved == dangerous_path or resolved.is_relative_to(dangerous_path):
-                    return True
+                for candidate in candidates:
+                    if candidate == dangerous_path or candidate.is_relative_to(dangerous_path):
+                        return True
 
         # Check 3: Home containers - block ONLY exact match
         # Subdirectories like /home/user/project should pass through here
         # and be handled by is_home_directory_root() in resolve_and_validate_path()
         for container in DANGEROUS_HOME_CONTAINERS:
             for container_path in _dangerous_variants(Path(container)):
-                if resolved == container_path:
+                if any(c == container_path for c in candidates):
                     return True
 
         return False
