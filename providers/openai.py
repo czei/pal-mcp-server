@@ -114,18 +114,16 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
             return None
 
         # Cost-balanced policy:
-        # - EXTENDED_REASONING reaches for premium Pro models (user explicitly asked for depth).
+        # - EXTENDED_REASONING leads with the current SWE-bench leader (gpt-5.5) at 1/6 the
+        #   per-token cost of gpt-5.5-pro. Pro is reachable only via explicit model name.
         # - BALANCED defaults to a frontier-but-not-bleeding-edge full model.
         # - FAST_RESPONSE prefers cheap mini/nano variants — most tool calls are routine.
         if category == ToolModelCategory.EXTENDED_REASONING:
             preferred = find_first(
                 [
-                    "gpt-5.5-pro",
-                    "gpt-5.4-pro",
                     "gpt-5.5",
                     "gpt-5.4",
                     "gpt-5.3-codex",
-                    "gpt-5.2-pro",
                     "gpt-5.2",
                     "gpt-5.1-codex",
                     "gpt-5-codex",

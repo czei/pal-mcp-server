@@ -94,7 +94,7 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gpt-5.5-pro",
+                    "EXTENDED_REASONING": "gpt-5.5",
                     "FAST_RESPONSE": "gpt-5.4-nano",
                     "BALANCED": "gpt-5.2",
                 },

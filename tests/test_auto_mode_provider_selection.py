@@ -97,8 +97,8 @@ class TestAutoModeProviderSelection:
             fast_response = ModelProviderRegistry.get_preferred_fallback_model(ToolModelCategory.FAST_RESPONSE)
             balanced = ModelProviderRegistry.get_preferred_fallback_model(ToolModelCategory.BALANCED)
 
-            # Cost-balanced selection: premium for EXTENDED, mini for FAST, frontier-mid for BALANCED
-            assert extended_reasoning == "gpt-5.5-pro"
+            # Cost-balanced selection: SWE-bench leader (not Pro) for EXTENDED, mini for FAST, frontier-mid for BALANCED
+            assert extended_reasoning == "gpt-5.5"
             assert fast_response == "gpt-5.4-nano"
             assert balanced == "gpt-5.2"
 
