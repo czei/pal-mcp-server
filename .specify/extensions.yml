@@ -1,0 +1,37 @@
+installed:
+- pal
+settings:
+  auto_execute_hooks: true
+hooks:
+  after_specify:
+  - extension: pal
+    command: speckit.pal.review
+    enabled: true
+    optional: false
+    prompt: Run PAL review of the spec?
+    description: PAL multi-model review after specification
+    condition: null
+  after_plan:
+  - extension: pal
+    command: speckit.pal.review
+    enabled: true
+    optional: false
+    prompt: Run PAL review of the plan?
+    description: PAL multi-model review after planning
+    condition: null
+  after_tasks:
+  - extension: pal
+    command: speckit.pal.review
+    enabled: true
+    optional: false
+    prompt: Run PAL review of the task list?
+    description: PAL multi-model review after task generation
+    condition: null
+  after_implement:
+  - extension: pal
+    command: speckit.pal.review
+    enabled: true
+    optional: true
+    prompt: Run PAL review of the implementation diff?
+    description: PAL multi-model review after implementation
+    condition: null
