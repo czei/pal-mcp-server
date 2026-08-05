@@ -66,11 +66,14 @@ def fetch_gemini() -> set[str]:
     if not key:
         raise RuntimeError("GEMINI_API_KEY / GOOGLE_API_KEY not set")
     # Paginated. Normalise "models/foo" -> "foo" to match local conf.
+    # Key goes in a header, not a query param: httpx renders the full URL
+    # (query string included) into HTTPStatusError, which we surface to stdout.
     names: set[str] = set()
     url = "https://generativelanguage.googleapis.com/v1beta/models"
-    params = {"key": key, "pageSize": 100}
+    headers = {"x-goog-api-key": key}
+    params: dict[str, object] = {"pageSize": 100}
     while True:
-        r = httpx.get(url, params=params, timeout=30.0)
+        r = httpx.get(url, params=params, headers=headers, timeout=30.0)
         r.raise_for_status()
         body = r.json()
         for m in body.get("models", []):
@@ -90,13 +93,34 @@ PROVIDERS: dict[str, tuple[str, Callable[[], set[str]]]] = {
 }
 
 
+_KEY_ENV_VARS = (
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+)
+
+
+def redact(text: str) -> str:
+    """Mask any configured API key that leaked into an error string.
+
+    Backstop only — fetchers should pass keys in headers, which httpx never
+    renders into exception text. This catches the case where one doesn't.
+    """
+    for var in _KEY_ENV_VARS:
+        value = os.environ.get(var)
+        if value and len(value) >= 8:
+            text = text.replace(value, f"[REDACTED:{var}]")
+    return text
+
+
 def diff_one(provider: str) -> dict:
     conf_file, fetcher = PROVIDERS[provider]
     local = load_local(conf_file)
     try:
         live = fetcher()
     except Exception as exc:
-        return {"provider": provider, "error": str(exc), "local": sorted(local)}
+        return {"provider": provider, "error": redact(str(exc)), "local": sorted(local)}
     return {
         "provider": provider,
         "conf_file": conf_file,
