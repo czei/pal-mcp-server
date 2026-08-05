@@ -98,9 +98,9 @@ class TestAutoModeProviderSelection:
             balanced = ModelProviderRegistry.get_preferred_fallback_model(ToolModelCategory.BALANCED)
 
             # Cost-balanced selection: SWE-bench leader (not Pro) for EXTENDED, mini for FAST, frontier-mid for BALANCED
-            assert extended_reasoning == "gpt-5.5"
+            assert extended_reasoning == "gpt-5.6-sol"
             assert fast_response == "gpt-5.4-nano"
-            assert balanced == "gpt-5.2"
+            assert balanced == "gpt-5.6-luna"
 
         finally:
             # Restore original environment

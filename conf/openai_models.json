@@ -26,6 +26,83 @@
   },
   "models": [
     {
+      "model_name": "gpt-5.6-sol",
+      "friendly_name": "OpenAI (GPT-5.6 Sol)",
+      "aliases": [
+        "gpt5.6-sol",
+        "5.6-sol",
+        "sol",
+        "gpt-5.6",
+        "gpt5.6",
+        "5.6"
+      ],
+      "intelligence_score": 20,
+      "description": "GPT-5.6 Sol (1.05M context, 128K output) - Flagship of the 5.6 family; strongest coding/agentic model ($5/$30 per 1M tokens)",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "medium",
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "gpt-5.6-terra",
+      "friendly_name": "OpenAI (GPT-5.6 Terra)",
+      "aliases": [
+        "gpt5.6-terra",
+        "5.6-terra",
+        "terra"
+      ],
+      "intelligence_score": 19,
+      "description": "GPT-5.6 Terra (1.05M context, 128K output) - Mid-tier 5.6 model; near-frontier capability at half Sol's cost ($2.50/$15 per 1M tokens)",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "medium",
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "gpt-5.6-luna",
+      "friendly_name": "OpenAI (GPT-5.6 Luna)",
+      "aliases": [
+        "gpt5.6-luna",
+        "5.6-luna",
+        "luna"
+      ],
+      "intelligence_score": 18,
+      "description": "GPT-5.6 Luna (1.05M context, 128K output) - Budget 5.6 tier; new-gen quality at commodity pricing ($1/$6 per 1M tokens)",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "medium",
+      "temperature_constraint": "fixed"
+    },
+    {
       "model_name": "gpt-5.5-pro",
       "friendly_name": "OpenAI (GPT-5.5 Pro)",
       "aliases": [
@@ -34,7 +111,7 @@
         "5.5-pro",
         "chatgpt-5.5-pro"
       ],
-      "intelligence_score": 20,
+      "intelligence_score": 19,
       "description": "GPT-5.5 Pro (1.05M context, 128K output) - Smartest OpenAI model with maximum reasoning depth",
       "context_window": 1050000,
       "max_output_tokens": 128000,

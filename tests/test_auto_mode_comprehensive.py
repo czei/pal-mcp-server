@@ -94,9 +94,9 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gpt-5.5",
+                    "EXTENDED_REASONING": "gpt-5.6-sol",
                     "FAST_RESPONSE": "gpt-5.4-nano",
-                    "BALANCED": "gpt-5.2",
+                    "BALANCED": "gpt-5.6-luna",
                 },
             ),
             # Only X.AI API available
