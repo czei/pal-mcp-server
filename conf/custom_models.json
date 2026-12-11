@@ -22,6 +22,41 @@
   },
   "models": [
     {
+      "model_name": "deepseek-v4-pro",
+      "aliases": [
+        "deepseek",
+        "deepseek-v4",
+        "v4-pro",
+        "dsv4"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": false,
+      "max_image_size_mb": 0.0,
+      "description": "DeepSeek V4 Pro (GA 2026-08-13) - flagship reasoning/agent model, 1M context, thinking + non-thinking modes",
+      "intelligence_score": 18
+    },
+    {
+      "model_name": "deepseek-v4-flash",
+      "aliases": [
+        "deepseek-flash",
+        "v4-flash",
+        "dsflash"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": false,
+      "max_image_size_mb": 0.0,
+      "description": "DeepSeek V4 Flash - fast, very cheap tier of the V4 family, 1M context",
+      "intelligence_score": 15
+    },
+    {
       "model_name": "llama3.2",
       "aliases": [
         "local-llama",

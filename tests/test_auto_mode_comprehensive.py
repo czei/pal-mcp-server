@@ -80,7 +80,7 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gemini-3.1-pro-preview",  # Gemini 3.1 Pro Preview for deep thinking
+                    "EXTENDED_REASONING": "gemini-4-neon",  # Gemini 4 Neon for deep thinking
                     "FAST_RESPONSE": "gemini3-flash",  # Flash for speed (dynamic sort picks highest flash alias)
                     "BALANCED": "gemini3-flash",  # Flash as balanced
                 },
@@ -94,9 +94,9 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gpt-5.6-sol",
+                    "EXTENDED_REASONING": "gpt-6.2-sol",
                     "FAST_RESPONSE": "gpt-5.4-nano",
-                    "BALANCED": "gpt-5.6-luna",
+                    "BALANCED": "gpt-6-luna",
                 },
             ),
             # Only X.AI API available
@@ -122,7 +122,7 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gemini-3.1-pro-preview",  # Gemini 3.1 Pro Preview comes first in priority
+                    "EXTENDED_REASONING": "gemini-4-neon",  # Gemini 4 Neon comes first in priority
                     "FAST_RESPONSE": "gemini3-flash",  # Prefer flash for speed (dynamic sort picks highest flash alias)
                     "BALANCED": "gemini3-flash",  # Prefer flash for balanced
                 },
@@ -136,7 +136,7 @@ class TestAutoModeComprehensive:
                     "OPENROUTER_API_KEY": None,
                 },
                 {
-                    "EXTENDED_REASONING": "gemini-3.1-pro-preview",  # Gemini 3.1 Pro Preview comes first in priority
+                    "EXTENDED_REASONING": "gemini-4-neon",  # Gemini 4 Neon comes first in priority
                     "FAST_RESPONSE": "gemini3-flash",  # Prefer flash for speed (dynamic sort picks highest flash alias)
                     "BALANCED": "gemini3-flash",  # Prefer flash for balanced
                 },

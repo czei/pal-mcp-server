@@ -114,14 +114,16 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
             return None
 
         # Cost-balanced policy:
-        # - EXTENDED_REASONING leads with the current coding/agentic leader (gpt-5.6-sol,
-        #   $5/$30 per 1M tokens). Pro models are reachable only via explicit model name.
-        # - BALANCED defaults to gpt-5.6-luna ($1/$6) — new-generation quality below the
-        #   old gpt-5.2 default's price point.
+        # - EXTENDED_REASONING leads with gpt-6.2-sol (AA Intelligence Index 57 at $1.01/task).
+        #   gpt-6.2-astra scores 62 but costs 4x per task, so it and the Pro models are
+        #   reachable only via explicit model name.
+        # - BALANCED defaults to gpt-6-luna ($0.10/$0.50) — the cheapest current-generation tier.
         # - FAST_RESPONSE prefers cheap mini/nano variants — most tool calls are routine.
         if category == ToolModelCategory.EXTENDED_REASONING:
             preferred = find_first(
                 [
+                    "gpt-6.2-sol",
+                    "gpt-6.1-terra",
                     "gpt-5.6-sol",
                     "gpt-5.6-terra",
                     "gpt-5.5",
@@ -146,6 +148,7 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
                     "gpt-5-mini",
                     "o4-mini",
                     "o3-mini",
+                    "gpt-6-luna",
                     "gpt-5.6-luna",
                     "gpt-5.2",
                     "gpt-5",
@@ -156,6 +159,7 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
         else:  # BALANCED or default — new-gen budget tier beats the old mid-tier on cost
             preferred = find_first(
                 [
+                    "gpt-6-luna",
                     "gpt-5.6-luna",
                     "gpt-5.2",
                     "gpt-5.3-codex",
@@ -165,6 +169,7 @@ class OpenAIModelProvider(RegistryBackedProviderMixin, OpenAICompatibleProvider)
                     "gpt-5-mini",
                     "o4-mini",
                     "o3-mini",
+                    "gpt-6.1-terra",
                     "gpt-5.6-terra",
                     "gpt-5.4",
                     "gpt-5.5",

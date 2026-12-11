@@ -476,6 +476,11 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
             return sorted(candidates, reverse=True)[0] if candidates else None
 
         if category == ToolModelCategory.EXTENDED_REASONING:
+            # Gemini 4 Neon ties for the top AA Intelligence Index score (62) and supersedes
+            # the "pro" line, which the name-based fallbacks below would otherwise pick.
+            if "gemini-4-neon" in allowed_models:
+                return "gemini-4-neon"
+
             # For extended reasoning, prefer models with thinking support
             # First try Pro models that support thinking
             pro_thinking = [

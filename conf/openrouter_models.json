@@ -25,11 +25,87 @@
   },
   "models": [
     {
-      "model_name": "anthropic/claude-opus-4.5",
+      "model_name": "minimax/minimax-m4",
+      "aliases": [
+        "minimax-m4",
+        "minimax"
+      ],
+      "context_window": 1000000,
+      "max_output_tokens": 131072,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": "range",
+      "allow_code_generation": true,
+      "description": "MiniMax M4 (open weights, 1M context) - Best third-party value on AA Intelligence Index v5: 47 at $1.74/task (Kimi K3.1 Pro also 47 at $3.68); $0.80/$3.10 per 1M tokens (OpenRouter 2026-12-11).",
+      "intelligence_score": 17
+    },
+    {
+      "model_name": "google/gemini-4-neon",
+      "aliases": [
+        "gemini-4-neon-or",
+        "neon-or"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": "range",
+      "allow_code_generation": true,
+      "description": "Gemini 4 Neon via OpenRouter - AA Intelligence Index 62 (xhigh, $6.44/task); $3/$15 per 1M tokens (OpenRouter 2026-12-11). Debate route while the native Gemini key's prepaid credits are depleted.",
+      "intelligence_score": 19
+    },
+    {
+      "model_name": "google/gemini-4-hydrogen",
+      "aliases": [
+        "gemini-4-hydrogen-or",
+        "hydrogen-or"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 65536,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": "range",
+      "allow_code_generation": true,
+      "description": "Gemini 4 Hydrogen via OpenRouter - AA Intelligence Index 54 (xhigh, $3.16/task, half of Neon's $6.44); $1.50/$7.50 per 1M tokens (OpenRouter 2026-12-11). Debate route while the native Gemini key's prepaid credits are depleted.",
+      "intelligence_score": 18
+    },
+    {
+      "model_name": "anthropic/claude-opus-5.5",
       "aliases": [
         "opus",
-        "opus4.5",
-        "claude-opus"
+        "opus5.5",
+        "claude-opus",
+        "claude-opus-5.5"
+      ],
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": false,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 5.0,
+      "supports_temperature": false,
+      "temperature_constraint": "fixed",
+      "allow_code_generation": true,
+      "description": "Claude Opus 5.5 (1M context, 128K output) - AA Intelligence Index 59 (max, $10.04/task); $4/$20 per 1M tokens (OpenRouter 2026-12-11). Debate synthesis model: it merges the panel's answers but never sits on the panel.",
+      "intelligence_score": 19
+    },
+    {
+      "model_name": "anthropic/claude-opus-4.5",
+      "aliases": [
+        "opus4.5"
       ],
       "context_window": 200000,
       "max_output_tokens": 64000,
@@ -367,8 +443,72 @@
       "use_openai_response_api": true,
       "default_reasoning_effort": "high",
       "allow_code_generation": true,
-      "description": "GPT-5.6 Sol Pro (1.05M context, 128K output) - Sol served in pro reasoning mode for highest-quality responses; same $5/$30 per-token rate as Sol but burns more reasoning tokens. Not on the native OpenAI API — OpenRouter only.",
+      "description": "GPT-5.6 Sol Pro (1.05M context, 128K output) - Sol served in pro reasoning mode for highest-quality responses; same $2/$10 per-token rate as Sol (OpenRouter 2026-10-13) but burns more reasoning tokens. Not on the native OpenAI API — OpenRouter only.",
+      "intelligence_score": 16
+    },
+    {
+      "model_name": "openai/gpt-6.1-sol",
+      "aliases": [
+        "gpt6.1-sol",
+        "6.1-sol",
+        "gpt-6.1",
+        "gpt6.1"
+      ],
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "temperature_constraint": "fixed",
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "high",
+      "allow_code_generation": true,
+      "description": "GPT-6.1 Sol (1.05M context, 128K output) - OpenAI flagship; AA Intelligence Index 50 at high effort for $0.32/task ($2/$10 per 1M tokens, OpenRouter 2026-10-13). Pinned to high effort: max scores only +2 at 2.25x the cost.",
       "intelligence_score": 20
+    },
+    {
+      "model_name": "openai/gpt-6-luna",
+      "aliases": [
+        "gpt6-luna",
+        "6-luna"
+      ],
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": false,
+      "temperature_constraint": "fixed",
+      "use_openai_response_api": true,
+      "default_reasoning_effort": "high",
+      "allow_code_generation": true,
+      "description": "GPT-6 Luna (1.05M context, 128K output) - Budget GPT-6 tier; AA Intelligence Index 38 at max effort for $0.07/task ($0.10/$0.50 per 1M tokens, OpenRouter 2026-10-13). Good fit for debate synthesis.",
+      "intelligence_score": 16
+    },
+    {
+      "model_name": "z-ai/glm-5.3-flash",
+      "aliases": [
+        "glm-5.3-flash",
+        "glm5.3-flash",
+        "glm-flash"
+      ],
+      "context_window": 1048576,
+      "max_output_tokens": 131072,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": "range",
+      "allow_code_generation": true,
+      "description": "GLM-5.3 Flash (Z.ai, 1M context) - Fast open-weight GLM tier; AA Intelligence Index 42 for $0.28/task ($0.15/$0.50 per 1M tokens, OpenRouter 2026-10-13)",
+      "intelligence_score": 17
     },
     {
       "model_name": "openai/gpt-5.2-pro",
