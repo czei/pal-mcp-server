@@ -110,7 +110,7 @@
         "luna"
       ],
       "intelligence_score": 16,
-      "description": "GPT-6 Luna (1.05M context, 128K output) - Fast budget tier; AA Intelligence Index 28 (max effort, $0.20/task); $0.10/$0.50 per 1M tokens. Debate synthesis model.",
+      "description": "GPT-6 Luna (1.05M context, 128K output) - Fast budget tier; AA Intelligence Index 28 (max effort, $0.20/task); $0.10/$0.50 per 1M tokens. Default for balanced auto-selection.",
       "context_window": 1050000,
       "max_output_tokens": 128000,
       "supports_extended_thinking": true,
@@ -137,7 +137,7 @@
         "5.6"
       ],
       "intelligence_score": 19,
-      "description": "GPT-5.6 Sol (1.05M context, 128K output) - Flagship of the 5.6 family; strongest coding/agentic model ($2/$10 per 1M tokens, OpenRouter 2026-10-13)",
+      "description": "GPT-5.6 Sol (1.05M context, 128K output) - Flagship of the 5.6 family, superseded by GPT-6.2 Sol ($2/$10 per 1M tokens, OpenRouter 2026-10-13)",
       "context_window": 1050000,
       "max_output_tokens": 128000,
       "supports_extended_thinking": true,

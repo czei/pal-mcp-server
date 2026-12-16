@@ -59,7 +59,7 @@
       "supports_temperature": true,
       "temperature_constraint": "range",
       "allow_code_generation": true,
-      "description": "Gemini 4 Neon via OpenRouter - AA Intelligence Index 62 (xhigh, $6.44/task); $3/$15 per 1M tokens (OpenRouter 2026-12-11). Debate route while the native Gemini key's prepaid credits are depleted.",
+      "description": "Gemini 4 Neon via OpenRouter - AA Intelligence Index 62 (xhigh, $6.44/task); $3/$15 per 1M tokens (OpenRouter 2026-12-11). Alternate route: the debate panel reaches Gemini on the native key.",
       "intelligence_score": 19
     },
     {
@@ -78,7 +78,7 @@
       "supports_temperature": true,
       "temperature_constraint": "range",
       "allow_code_generation": true,
-      "description": "Gemini 4 Hydrogen via OpenRouter - AA Intelligence Index 54 (xhigh, $3.16/task, half of Neon's $6.44); $1.50/$7.50 per 1M tokens (OpenRouter 2026-12-11). Debate route while the native Gemini key's prepaid credits are depleted.",
+      "description": "Gemini 4 Hydrogen via OpenRouter - AA Intelligence Index 54 (xhigh, $3.16/task, half of Neon's $6.44); $1.50/$7.50 per 1M tokens (OpenRouter 2026-12-11). Alternate route: the debate panel reaches Gemini on the native key.",
       "intelligence_score": 18
     },
     {
@@ -466,7 +466,7 @@
       "use_openai_response_api": true,
       "default_reasoning_effort": "high",
       "allow_code_generation": true,
-      "description": "GPT-6.1 Sol (1.05M context, 128K output) - OpenAI flagship; AA Intelligence Index 50 at high effort for $0.32/task ($2/$10 per 1M tokens, OpenRouter 2026-10-13). Pinned to high effort: max scores only +2 at 2.25x the cost.",
+      "description": "GPT-6.1 Sol (1.05M context, 128K output) - Previous Sol release, superseded by GPT-6.2 Sol; AA Intelligence Index v5: 50 at high effort, 55 at max ($1.46/task at max); $2/$10 per 1M tokens (OpenRouter 2026-10-13). Defaults to high effort.",
       "intelligence_score": 20
     },
     {
@@ -487,7 +487,7 @@
       "use_openai_response_api": true,
       "default_reasoning_effort": "high",
       "allow_code_generation": true,
-      "description": "GPT-6 Luna (1.05M context, 128K output) - Budget GPT-6 tier; AA Intelligence Index 38 at max effort for $0.07/task ($0.10/$0.50 per 1M tokens, OpenRouter 2026-10-13). Good fit for debate synthesis.",
+      "description": "GPT-6 Luna (1.05M context, 128K output) - Budget GPT-6 tier; AA Intelligence Index v5: 28 at max effort for $0.20/task ($0.10/$0.50 per 1M tokens, OpenRouter 2026-10-13).",
       "intelligence_score": 16
     },
     {
@@ -507,8 +507,8 @@
       "supports_temperature": true,
       "temperature_constraint": "range",
       "allow_code_generation": true,
-      "description": "GLM-5.3 Flash (Z.ai, 1M context) - Fast open-weight GLM tier; AA Intelligence Index 42 for $0.28/task ($0.15/$0.50 per 1M tokens, OpenRouter 2026-10-13)",
-      "intelligence_score": 17
+      "description": "GLM-5.3 Flash (Z.ai, 1M context) - Fast open-weight GLM tier; AA Intelligence Index v5: 28 for $0.58/task ($0.15/$0.50 per 1M tokens, OpenRouter 2026-10-13)",
+      "intelligence_score": 16
     },
     {
       "model_name": "openai/gpt-5.2-pro",
