@@ -145,6 +145,8 @@ def _finding(finding: Finding, titles: dict[str, str]) -> str:
     if finding.quote:
         warning = "" if finding.quote_found else " (**quote not found** in the material, so check this one with care)"
         lines.append(f"- **Quote**: \"{' '.join(finding.quote.split())}\"{warning}")
+    if finding.lowered_from:
+        lines.append(f"- **Severity**: the reviewer lowered it from {finding.lowered_from} after opening files")
     lines += [
         f"- **Problem**: {finding.problem}",
         f"- **If left as it is**: {finding.consequence}",
@@ -215,12 +217,12 @@ def _unperformed_section(result: StageReviewResult) -> str:
         checks = [e.checks for e in result.definition.expected_references if name in e.file_names]
         lines.append(f"- {name}: {reason}" + (f", so not checked: {checks[0]}" if checks else ""))
     for review in result.reviews:
-        done = {(entry.kind, entry.target) for entry in review.lookups if entry.outcome == "ok"}
+        done = {_scope(entry) for entry in review.lookups if entry.outcome == "ok"}
         skipped = [entry for entry in review.lookups if entry.outcome == "over_limit"]
         lines += [
-            f"- Not looked at, because of the limits on lookups: {entry.target} ({entry.why})"
+            f"- Not looked at, because of the limits on lookups: {_scope(entry)} ({entry.why})"
             for entry in skipped
-            if (entry.kind, entry.target) not in done
+            if _scope(entry) not in done
         ]
     doubts = [f"- {check}" for review in result.reviews for check in review.open_checks]
     sections = ["## Checks not performed\n\n" + "\n".join(lines)] if lines else []
@@ -230,6 +232,12 @@ def _unperformed_section(result: StageReviewResult) -> str:
         )
         sections.append(f"## Doubts to check\n\n{intro}\n\n" + "\n".join(doubts))
     return "\n\n".join(sections)
+
+
+def _scope(lookup: Lookup) -> str:
+    """What a lookup covers. Two reads of one file are not the same if they are of different lines."""
+    where = f" in {lookup.path}" if lookup.path else f", lines {lookup.lines}" if lookup.lines else ""
+    return f"{lookup.target}{where}"
 
 
 def _raw_answer_section(review: Review) -> str:

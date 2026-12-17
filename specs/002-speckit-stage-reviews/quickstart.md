@@ -20,7 +20,7 @@ One strong model from another company reads the document with its reference mate
 
 - Different model: "review it with gemini-4-neon"
 - Expensive to get wrong: review it, then "review it again with gemini-4-neon"
-- Keep other files private: "review it without opening other files"
+- Keep other files private: "review it without opening other files". This also works for code reviews, where a single reviewer can now open files too
 - After revising: "re-review and check the earlier findings"
 
 Change the default reviewers with `STAGE_REVIEW_MODELS` in `.env`. The limits on time and lookups are there too.

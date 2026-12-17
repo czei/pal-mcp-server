@@ -158,3 +158,23 @@ def test_reading_a_folder_leaves_nothing_open(project):
 def test_no_access_without_git(tmp_path):
     (tmp_path / "spec.md").write_text("# Spec\n")
     assert ProjectAccess.for_document(str(tmp_path / "spec.md")) is None
+
+
+@pytest.mark.parametrize("through_folder", [False, True])
+def test_a_link_into_another_project_opens_neither(project, tmp_path, through_folder):
+    """Whoever named the link meant to show one file, not the project behind it."""
+    other = tmp_path / "private"
+    (other / "docs").mkdir(parents=True)
+    (other / "docs" / "spec.md").write_text("# Spec\n")
+    git(other, "init", "-q")
+    if through_folder:
+        (project / "linked").symlink_to(other / "docs")
+        path = project / "linked" / "spec.md"
+    else:
+        path = project / "spec-link.md"
+        path.symlink_to(other / "docs" / "spec.md")
+
+    assert ProjectAccess.for_document(str(path)) is None
+    assert ProjectAccess.for_files([str(path)]) is None
+    assert ProjectAccess.for_files([str(project / "src"), str(path)]) is None
+    assert ProjectAccess.for_document(str(other / "docs" / "spec.md")) is not None

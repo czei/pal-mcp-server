@@ -9,12 +9,13 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from tools.project_lookup.access import ProjectAccess
 from utils.token_utils import estimate_tokens
 
 KINDS = ("find", "search", "read")
+_TARGETS = {"find": "pattern", "search": "text", "read": "path"}
 
 MAX_MATCHES = 100
 MAX_NAMES = 300
@@ -23,10 +24,16 @@ MAX_LINE_LENGTH = 200
 # Less than this is not worth another round
 MIN_USEFUL_TOKENS = 200
 
-# A refusal and a missing file read the same, so a refusal does not reveal that a file exists
+# Share of the context window a whole request may fill. The rest is for the answer.
+REQUEST_SHARE = 0.85
+
+# Room for the markers and instructions around the results of a round of lookups
+ROUND_OVERHEAD_TOKENS = 500
+
 # Between excerpts from different places, so that no quote can match across two of them
 EXCERPT_BREAK = "\n\x00\n"
 
+# A refusal and a missing file read the same, so a refusal does not reveal that a file exists
 NOT_AVAILABLE = "This file is not available."
 
 Outcome = Literal["ok", "refused", "not_found", "over_limit"]
@@ -54,6 +61,42 @@ class Lookup:
     tokens: int = 0
 
 
+def parse_lookups(items: list, problems: list[str]) -> list[Lookup]:
+    """Read the lookups a reviewer asks for. What cannot be read is added to `problems`."""
+    lookups = []
+    for number, item in enumerate(items, 1):
+        where = f"Lookup {number}"
+        if not isinstance(item, dict):
+            problems.append(f"{where} must be an object.")
+            continue
+        kind = item.get("kind")
+        if kind not in KINDS:
+            problems.append(f'{where}: "kind" is "{kind}", but must be one of {", ".join(KINDS)}.')
+            continue
+        before = len(problems)
+        target, why = item.get(_TARGETS[kind]), one_line(item.get("why"))
+        # Spaces inside are kept, as a search is for the exact text
+        target = " ".join(target.splitlines()).strip() if isinstance(target, str) else ""
+        if not target:
+            problems.append(f'{where}: "{_TARGETS[kind]}" must be text.')
+        if not why:
+            problems.append(f'{where}: "why" must be text.')
+        where_to_search = one_line(item.get("path")) if kind == "search" else ""
+        if kind == "search" and item.get("path") is not None and not isinstance(item["path"], str):
+            problems.append(f'{where}: "path" must be text.')
+        if len(problems) == before:
+            lines = None if item.get("lines") is None else one_line(str(item["lines"])) or None
+            lookups.append(Lookup(kind, target, why, path=where_to_search or None, lines=lines))
+    return lookups
+
+
+def one_line(value: Any) -> str:
+    """A value as one line of text. Models sometimes send a number for an id or a line."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return " ".join(value.split()) if isinstance(value, str) else ""
+
+
 class _OutOfTime(Exception):
     pass
 
@@ -71,7 +114,7 @@ class LookupSession:
         self.files_opened: dict[str, list[str]] = {}  # Name to the reasons given
         self.files_matched: set[str] = set()  # Shown only as matching lines of a search
         self.texts: list[str] = []  # File text shown, without line numbers, for checking quotes
-        self.limit_reached: Optional[Literal["rounds", "text", "time"]] = None
+        self.limit_reached: Optional[Literal["rounds", "text", "time"]] = None if limits.rounds > 0 else "rounds"
 
     @property
     def finished(self) -> bool:
@@ -94,10 +137,12 @@ class LookupSession:
             self.lookups.append(lookup)
             if number > self._limits.per_round:
                 lookup.outcome = "over_limit"
-                text = f"This lookup was not run. At most {self._limits.per_round} are run per round."
             else:
-                text = self._run(lookup)
-            results.append(self._mark(number, lookup, text))
+                results.append(self._mark(number, lookup, self._run(lookup)))
+        if (skipped := len(lookups) - self._limits.per_round) > 0:
+            results.append(
+                f"The last {skipped} of your lookups were not run. At most {self._limits.per_round} are run per round."
+            )
 
         if time.monotonic() >= self._limits.deadline:
             self.limit_reached = "time"

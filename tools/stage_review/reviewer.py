@@ -18,7 +18,7 @@ from systemprompts.stage_review_prompts import (
     build_user_prompt,
 )
 from tools.project_lookup.access import ProjectAccess
-from tools.project_lookup.lookup import Limits, Lookup, LookupSession
+from tools.project_lookup.lookup import REQUEST_SHARE, ROUND_OVERHEAD_TOKENS, Limits, Lookup, LookupSession
 from tools.stage_review.answer import Answer, AnswerFormatError, FindingTracker, finish_findings, parse_answer
 from tools.stage_review.material import MATERIAL_SHARE, check_paths, load_material
 from tools.stage_review.models import (
@@ -40,12 +40,6 @@ logger = logging.getLogger(__name__)
 
 # A fallback needs at least this long to be worth starting
 MIN_FALLBACK_SECONDS = 90
-
-# Share of the context window a whole request may fill. The rest is for the answer.
-REQUEST_SHARE = 0.85
-
-# Room for the markers and instructions around the results of a round of lookups
-ROUND_OVERHEAD_TOKENS = 500
 
 
 class _RequestFailed(Exception):

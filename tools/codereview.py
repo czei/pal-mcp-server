@@ -16,7 +16,9 @@ Key features:
 - Confidence-based workflow optimization
 """
 
+import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
@@ -24,9 +26,14 @@ from pydantic import BaseModel, Field, model_validator
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
 
+import config
 from config import TEMPERATURE_ANALYTICAL
 from systemprompts import CODEREVIEW_PROMPT
+from systemprompts.codereview_prompt import build_codereview_lookup_prompt
 from tools.models import ToolOutput
+from tools.project_lookup.access import ProjectAccess
+from tools.project_lookup.lookup import Limits, LookupSession
+from tools.project_lookup.prose_review import review_with_lookups
 from tools.shared.base_models import WorkflowRequest
 from tools.shared.exceptions import ToolExecutionError
 from tools.stage_review.models import PriorFinding, StageReviewRequest
@@ -78,8 +85,9 @@ CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS = {
         "report says what became of each."
     ),
     "allow_lookups": (
-        "For document reviews: let the reviewer open other files of the project to check what it suspects (default true). "
-        "Read-only, and never secrets or files git ignores. The files go to the reviewer's provider."
+        "Let a single reviewer open other files of the project to check what it suspects (default true). "
+        "Read-only, and never files that look like secrets or that git ignores. They go to the reviewer's provider. "
+        "Turned off in one step, it stays off for that review."
     ),
     "author_family": (
         "For document reviews: company whose model wrote the document (default anthropic). The reviewer comes from another."
@@ -393,6 +401,45 @@ class CodeReviewTool(WorkflowTool):
             ) from error
         return render_report(result)
 
+    async def _call_expert_analysis(self, arguments: dict, request) -> dict:
+        """Ask the one outside reviewer, who may open files of the project that were not listed.
+
+        Reviews by several models do not come through here.
+        """
+        started = time.monotonic()
+        try:
+            # All of this before the first await: this object is shared, so another review can change it meanwhile
+            model_name = self._ensure_expert_model(arguments, request)
+            model_context = self._model_context
+            files = sorted(self.consolidated_findings.relevant_files)
+            refused = any(step.get("allow_lookups") is False for step in self.work_history)
+            call = self._build_expert_analysis_call(request, model_context)
+            prompt = call.pop("prompt")
+
+            def ask(conversation: str):
+                return model_context.provider.generate_content(prompt=conversation, model_name=model_name, **call)
+
+            access = None if refused else await asyncio.to_thread(ProjectAccess.for_files, files)
+            if access is None:
+                return self._parse_expert_response(await asyncio.to_thread(ask, prompt))
+
+            limits = Limits(
+                rounds=config.STAGE_REVIEW_MAX_LOOKUP_ROUNDS,
+                per_round=config.STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND,
+                tokens=config.STAGE_REVIEW_MAX_LOOKUP_TOKENS,
+                deadline=started + config.STAGE_REVIEW_TIMEOUT_SECONDS,
+            )
+            return await review_with_lookups(
+                lambda conversation: ask(conversation).content or "",
+                build_codereview_lookup_prompt(prompt, limits),
+                LookupSession(access, limits),
+                limits,
+                model_context.capabilities.context_window,
+            )
+        except Exception as e:
+            logger.error(f"Error calling expert analysis: {e}", exc_info=True)
+            return {"error": str(e), "status": "analysis_error"}
+
     def get_required_actions(
         self, step_number: int, confidence: str, findings: str, total_steps: int, request=None
     ) -> list[str]:
@@ -582,6 +629,7 @@ class CodeReviewTool(WorkflowTool):
             "hypothesis": request.findings,  # Map findings to hypothesis for compatibility
             "images": request.images or [],
             "confidence": "high",  # Dummy value for workflow_mixin compatibility
+            "allow_lookups": request.allow_lookups,  # Turned off in one step, it stays off
         }
         return step_data
 

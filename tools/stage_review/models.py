@@ -118,6 +118,7 @@ class Finding:
     requirement_ids: list[str] = field(default_factory=list)
     coverage_gap: bool = False  # The document leaves out something an earlier one calls for
     first_round: int = 0  # 0 for the first answer, otherwise the round of lookups that led to it
+    lowered_from: Optional[str] = None  # It blocked in an earlier answer, at this severity
 
 
 @dataclass

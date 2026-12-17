@@ -1560,26 +1560,29 @@ class BaseWorkflowMixin(ABC):
         else:
             return {"error": "No response from model", "status": "empty_response"}
 
+    def _ensure_expert_model(self, arguments: dict, request) -> str:
+        """Make sure the model context is set, and return the model's name.
+
+        Early validation normally resolves it. The fallback is for tests.
+        """
+        if self._model_context:
+            return self._current_model_name
+        try:
+            model_name, model_context = self._resolve_model_context(arguments, request)
+        except Exception as e:
+            logger.error(f"Failed to resolve model context for expert analysis: {e}")
+            from utils.model_context import ModelContext
+
+            model_name = self.get_request_model_name(request)
+            model_context = ModelContext(model_name)
+        self._model_context = model_context
+        self._current_model_name = model_name
+        return model_name
+
     async def _call_expert_analysis(self, arguments: dict, request) -> dict:
         """Call external model for expert analysis (single-model path, unchanged behavior)."""
         try:
-            # Model context should be resolved from early validation, but handle fallback for tests
-            if not self._model_context:
-                try:
-                    model_name, model_context = self._resolve_model_context(arguments, request)
-                    self._model_context = model_context
-                    self._current_model_name = model_name
-                except Exception as e:
-                    logger.error(f"Failed to resolve model context for expert analysis: {e}")
-                    model_name = self.get_request_model_name(request)
-                    from utils.model_context import ModelContext
-
-                    model_context = ModelContext(model_name)
-                    self._model_context = model_context
-                    self._current_model_name = model_name
-            else:
-                model_name = self._current_model_name
-
+            model_name = self._ensure_expert_model(arguments, request)
             provider = self._model_context.provider
 
             # Build the fully-assembled call via the shared helper

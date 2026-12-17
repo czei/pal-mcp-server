@@ -66,7 +66,7 @@ The last two rules also apply to files the caller lists for a document review.
 | Text returned, whole review | 60,000 tokens, or less if the context window is smaller | Reviewer is told to finish |
 | Time, whole review | 10 minutes | Latest findings are reported |
 
-Lookups are off when `allow_lookups` is false or the project is not under git, or the project is the whole home folder.
+Lookups are off when `allow_lookups` is false or the project is not under git, or the project is the whole home folder. In a code review they are also off when the listed files come from more than one project, or several models take part; the reviewer then gets the instructions it always had.
 
 ## Failures
 

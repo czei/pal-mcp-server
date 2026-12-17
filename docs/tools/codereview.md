@@ -38,6 +38,44 @@ Perform a codereview with gemini pro and review auth.py for security issues and 
 I need an actionable plan but break it down into smaller quick-wins that we can implement and test rapidly 
 ```
 
+## Reviewing Spec Kit Documents
+
+The same tool reviews a [Spec Kit](https://github.com/github/spec-kit) specification, plan or task list:
+
+```
+Review the spec in specs/004-search with pal
+Review the plan in specs/004-search with pal, and use gemini-4-neon
+```
+
+A document review differs from a code review:
+
+- **One call, one reviewer.** The reviewer is a strong model from a different company than the one that wrote the document, picked from `STAGE_REVIEW_MODELS`. A model you name is always used; if it comes from the author's company, the report says the review is not independent.
+- **Each kind of document has its own checks.** Specification: completeness, consistency, testability. Plan: fit with the requirements and code, risk and order, security and data. Task list: traceability, size of tasks, order and parallel work.
+- **The verdict is computed, not asked for.** `NEEDS REVISION` if there is a critical or high flaw, otherwise `READY`. A review that could not run says `NOT REVIEWED`, which is never a pass.
+- **Flaws and suggestions are separate.** A flaw says what goes wrong if the document is followed as it is. A suggestion can be ignored.
+
+The report ends with a JSON record of what was reviewed, to keep with the documents. To re-check after a revision, ask for a re-review with the earlier findings.
+
+To run these reviews automatically after `/speckit.specify`, `/speckit.plan` and `/speckit.tasks`, install the skill in `integrations/speckit-pal-review/`.
+
+## Letting the Reviewer Open Files
+
+A single outside reviewer can open project files that were not listed, to check what it suspects: for example what a called function really does. This applies to code and documents. It first reviews what it was given, then searches and reads over several rounds. The result lists every file it opened and every request that was refused. For code, the result also has the review from before any file was opened.
+
+- **What it can open**: text files that git tracks, or would track, in the same project. It can only read
+- **What it cannot open**: files git ignores, anything outside the project, `.env` and other files with names used for secrets, and files that contain a private key or a recognizable API key. An ordinary password inside a source file is not recognized
+- **Privacy**: the files it opens are sent to the reviewer's provider, like the files you list
+- **When it is off**: in reviews by several models, outside git, when the listed files come from more than one project, or when you say "review it without opening other files" (`allow_lookups: false`)
+- **Time and cost**: each round takes up to a minute or so and repeats the conversation so far, so a review takes a few minutes instead of one. Strong models make good use of this; small ones often ask for nothing
+
+| Setting in `.env` | Default | Meaning |
+|-------------------|---------|---------|
+| `STAGE_REVIEW_MODELS` | `gpt-6.2-sol,gemini-4-neon` | Reviewers for documents, in order of preference |
+| `STAGE_REVIEW_TIMEOUT_SECONDS` | 600 | Time for a whole document review, and for the lookups of a code review |
+| `STAGE_REVIEW_MAX_LOOKUP_ROUNDS` | 6 | Rounds of lookups |
+| `STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND` | 6 | Lookups in one round |
+| `STAGE_REVIEW_MAX_LOOKUP_TOKENS` | 60000 | Text returned by all lookups together |
+
 ## Pro Tip: Multiple Parallel Reviews
 
 **You can start more than one codereview session with Claude:**
@@ -88,6 +126,13 @@ The above prompt will simultaneously run two separate `codereview` tools with tw
 - `thinking_mode`: minimal|low|medium|high|max (default: medium, Gemini only)
 - `use_assistant_model`: Whether to use expert analysis phase (default: true, set to false to use Claude only)
 - `continuation_id`: Continue previous review discussions
+- `allow_lookups`: Let a single reviewer open project files that were not listed (default: true)
+
+**Document Reviews:**
+- `review_target`: code|spec|plan|tasks. Always set it for Spec Kit documents
+- `primary_document`: Absolute path of the document under review. `relevant_files` holds what it builds on
+- `prior_findings`: Findings of an earlier review to re-check, each with `id` and `problem`
+- `author_family`: Company whose model wrote the document (default: anthropic)
 
 ## Review Types
 

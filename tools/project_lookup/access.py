@@ -12,7 +12,7 @@ import os
 import re
 import stat
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from fnmatch import fnmatch
 from pathlib import Path, PurePath
 from typing import Optional
@@ -156,20 +156,44 @@ class ProjectAccess:
     @classmethod
     def for_document(cls, document: str) -> Optional["ProjectAccess"]:
         """Access to the git project that holds a document, or None if there is none."""
-        resolved = Path(document).resolve()
-        folder = resolved.parent
+        folder = Path(document)
         try:
-            root = Path(os.fsdecode(_git(folder, "rev-parse", "--show-toplevel")).rstrip("\n")).resolve()
+            resolved = folder.resolve()
+            folder = resolved.parent
+            root = _root_of(folder)
+            if _leads_elsewhere(Path(document), root):
+                logger.info("No file lookups: %s is a link from one project into another", document)
+                return None
             if root in (Path.home().resolve(), Path(root.anchor)) or not resolved.is_relative_to(root):
                 logger.info("No file lookups: %s is not a project folder around %s", root, resolved)
                 return None
             # --cached lists ignored files too, if they were added anyway, so take those out again
             listed = _names(root, "--cached", "--others", "--exclude-standard")
             ignored = _names(root, "--cached", "--ignored", "--exclude-standard")
-        except (OSError, subprocess.SubprocessError) as error:
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
             logger.info("No file lookups: %s is not in a git project (%s)", folder, type(error).__name__)
             return None
         return cls(root, {name for name in listed - ignored if not is_secret_name(name)})
+
+    @classmethod
+    def for_files(cls, paths: Iterable[str]) -> Optional["ProjectAccess"]:
+        """Access to the git project that holds all these files and folders, or None if no single one does."""
+        access, checked = None, set()
+        for path in map(Path, paths):
+            try:
+                if access is None:
+                    # For a folder, any name in it will do: only where it would be matters
+                    access = cls.for_document(str(path / "_" if path.is_dir() else path))
+                    if access is None:
+                        return None
+                folder = path.resolve() if path.is_dir() else path.resolve().parent
+                if folder not in checked and _root_of(folder) != access.root or _leads_elsewhere(path, access.root):
+                    logger.info("No file lookups: the files come from more than one project")
+                    return None
+                checked.add(folder)
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                return None
+        return access
 
     def files(self) -> Iterator[str]:
         """Names of the files that may be opened, as far as can be told without opening them."""
@@ -213,6 +237,25 @@ class ProjectAccess:
         except (OSError, ValueError, RuntimeError):
             return None
         return location if real_name in self._allowed else None
+
+
+def _root_of(folder: Path) -> Path:
+    return Path(os.fsdecode(_git(folder, "rev-parse", "--show-toplevel")).rstrip("\n")).resolve()
+
+
+def _leads_elsewhere(path: Path, root: Path) -> bool:
+    """Whether a path goes through a link that sits in another project than the one it ends in.
+
+    Whoever asked for the review named a file of the project with the link, and only meant to open that one.
+    """
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            try:
+                if _root_of(part.parent) != root:
+                    return True
+            except subprocess.SubprocessError:
+                continue  # The link is in no project, such as /tmp on a Mac
+    return False
 
 
 def _names(root: Path, *options: str) -> set[str]:

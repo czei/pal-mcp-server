@@ -72,3 +72,26 @@ The plan review found a real bug nobody had planted: on Python 3.14 a notes file
 - The script that finds the feature folder fails until a plan exists, so the old gate always fell back to guessing after `/speckit.specify`. The new one asks only for the paths.
 
 **Limits**: one run per case. A session that runs a single command without a user present waits for a slow review instead of moving it to the background.
+
+## Can a code review follow a hunch? (2026-12-17)
+
+**Small case**: a checkout function whose three bugs only show in two files that were not listed, one of them a caller. `gpt-6.2-sol` found none before opening files and all three after, in 96 and 78 seconds. `gemini flash` asked for nothing and found none.
+
+**Real case**: the tool reviewed this feature's own code, about 3,400 lines in two parts. Each part took about 10 minutes, reached the time limit and cost about $1. It made 43 claims, several of them twice. Checked against the code:
+
+- **Fixed, with tests**:
+  - Two flaws with the same ID: only the last was kept, so a blocking flaw could vanish and the document pass as READY
+  - Two code reviews at once could mix up their files
+  - "Do not open other files" was forgotten between the steps of a code review
+  - A remark such as "nothing changed" could replace a whole review
+  - A link could lead the reviewer into another project
+  - A lowered severity was not mentioned, and some skipped lookups were missing from the report
+  - Search text lost its inner spaces, odd line ranges opened the whole file, a limit of 0 rounds allowed one, markers could be guessed
+- **Known and accepted**:
+  - An ordinary password in a source file is not recognized. The user documentation says so
+  - A request that times out is dropped, but the provider may still finish it
+  - Anyone who can swap folders or add hard links on this machine during a review can already read those files
+- **Older than this feature, not fixed**: the workflow tools are shared objects. When two reviews run at once, the summary that comes with the answer, and the saved conversation, can be those of the other one. The reviewer's answer itself is right
+- **Rejected**: choices that the contract makes on purpose, such as reviewing a lone `spec.md` as a document
+
+Reviews of this size mostly end at the time limit, and many claims are far-fetched. Smaller parts and a narrow question work better.

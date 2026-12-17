@@ -36,6 +36,7 @@ from .test_prompt_size_limit_bug import PromptSizeLimitBugTest
 # Redis validation test removed - no longer needed for standalone server
 from .test_refactor_validation import RefactorValidationTest
 from .test_secaudit_validation import SecauditValidationTest
+from .test_stage_review_validation import StageReviewValidationTest
 from .test_testgen_validation import TestGenValidationTest
 from .test_thinkdeep_validation import ThinkDeepWorkflowValidationTest
 from .test_token_allocation_validation import TokenAllocationValidationTest
@@ -47,6 +48,7 @@ TEST_REGISTRY = {
     "basic_conversation": BasicConversationTest,
     "chat_validation": ChatSimpleValidationTest,
     "codereview_validation": CodeReviewValidationTest,
+    "stage_review_validation": StageReviewValidationTest,
     "content_validation": ContentValidationTest,
     "per_tool_deduplication": PerToolDeduplicationTest,
     "cross_tool_continuation": CrossToolContinuationTest,
@@ -85,6 +87,7 @@ __all__ = [
     "BasicConversationTest",
     "ChatSimpleValidationTest",
     "CodeReviewValidationTest",
+    "StageReviewValidationTest",
     "ContentValidationTest",
     "PerToolDeduplicationTest",
     "CrossToolContinuationTest",

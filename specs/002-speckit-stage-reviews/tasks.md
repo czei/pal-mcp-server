@@ -209,18 +209,18 @@
 
 **Independent Test**: Review a file that misuses a function defined in an unlisted file. The reviewer opens it and reports the misuse.
 
-- [ ] T065 [P] [US4] Write `tests/test_codereview_lookups.py`: one reviewer opens an unlisted file; the result holds the final review and the one from before lookups; a failure partway returns the last good review; `allow_lookups: false`, and files from more than one project, open nothing; multi-model and debate reviews are unchanged
-- [ ] T066 [US4] In `systemprompts/codereview_prompt.py`, add a second version of the prompt for single-reviewer reviews, where only the "IF MORE INFORMATION IS NEEDED" section changes, to the lookup instructions from messages. Panels keep today's text. Update the pinned prompt in `tests/test_codereview_unchanged.py` (depends on T065)
-- [ ] T067 [US4] In `tools/codereview.py`, override `_call_expert_analysis`, which only single-reviewer reviews use. It sends the new prompt, takes the trailing `lookups` block off each answer, and runs the rounds with a `LookupSession` from `tools/project_lookup/lookup.py`, with the same limits, and list files opened and refused in the result. Add `allow_lookups` support for code reviews. Commit with T066, since neither works alone (depends on T066)
+- [X] T065 [P] [US4] Write `tests/test_codereview_lookups.py`: one reviewer opens an unlisted file; the result holds the final review and the one from before lookups; a failure partway returns the last good review; `allow_lookups: false`, and files from more than one project, open nothing; multi-model and debate reviews are unchanged
+- [X] T066 [US4] In `systemprompts/codereview_prompt.py`, add a second version of the prompt for single-reviewer reviews, where only the "IF MORE INFORMATION IS NEEDED" section changes, to the lookup instructions from messages. Panels keep today's text. The pinned prompt in `tests/test_codereview_unchanged.py` stays as it was, for panels (depends on T065)
+- [X] T067 [US4] In `tools/codereview.py`, override `_call_expert_analysis`, which only single-reviewer reviews use. It sends the new prompt, takes the trailing `lookups` block off each answer, and runs the rounds in `tools/project_lookup/prose_review.py` with a `LookupSession`, with the same limits, and list files opened and refused in the result. Add `allow_lookups` support for code reviews. Commit with T066, since neither works alone (depends on T066)
 
 ---
 
 ## Phase 11: Polish
 
-- [ ] T068 [P] Update `docs/tools/codereview.md`: document reviews, new parameters, lookups and what they refuse, limits, and the privacy note that opened files go to the reviewer's provider
-- [ ] T069 [P] Add `simulator_tests/test_stage_review_validation.py` and register it in `simulator_tests/__init__.py`. Through the real MCP server with a low-cost model, review a short specification with one planted contradiction, and check for a verdict, the finding, the JSON record and one log line per request. Then review code with `spec.md` attached, and check that it stays a code review
-- [ ] T070 Follow `specs/002-speckit-stage-reviews/quickstart.md` from start to finish and correct whatever does not match (depends on T068)
-- [ ] T071 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick`. All must pass before merging (depends on all tasks above)
+- [X] T068 [P] Update `docs/tools/codereview.md`: document reviews, new parameters, lookups and what they refuse, limits, and the privacy note that opened files go to the reviewer's provider
+- [X] T069 [P] Add `simulator_tests/test_stage_review_validation.py` and register it in `simulator_tests/__init__.py`. Through the real MCP server with a low-cost model, review a short specification with one planted contradiction, and check for a verdict, the finding, the JSON record and one log line per request. Then review code with `spec.md` attached, and check that it stays a code review
+- [X] T070 Follow `specs/002-speckit-stage-reviews/quickstart.md` from start to finish and correct whatever does not match (depends on T068)
+- [ ] T071 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick`. All must pass before merging (depends on all tasks above). On 2026-12-17 all passed but `test_clink_gemini_single_digit_sum`, which needs the user to run `gemini` here once and trust the folder
 
 ---
 

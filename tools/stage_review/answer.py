@@ -1,11 +1,13 @@
 """Reads a reviewer's answer, and follows its findings from one answer to the next."""
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Optional, get_args
 
-from tools.project_lookup.lookup import KINDS, Lookup
+from tools.project_lookup.lookup import Lookup, one_line, parse_lookups
 from tools.stage_review.models import (
+    BLOCKING_SEVERITIES,
     SEVERITIES,
     Finding,
     PriorStatusName,
@@ -15,7 +17,6 @@ from tools.stage_review.models import (
 )
 
 # The field of each kind of lookup that says what to look for
-_TARGETS = {"find": "pattern", "search": "text", "read": "path"}
 
 
 class AnswerFormatError(Exception):
@@ -62,7 +63,7 @@ def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = Fals
     answer = Answer([_parse_finding(item, number, stage, problems) for number, item in enumerate(items, 1)])
     _parse_prior(data.get("prior_findings"), answer, problems)
     answer.suggestions = _parse_suggestions(data.get("suggestions"))
-    answer.open_checks = [text for check in _list(data, "open_checks", problems) if (text := _text(check))]
+    answer.open_checks = [text for check in _list(data, "open_checks", problems) if (text := one_line(check))]
     if lookups_allowed:
         _parse_lookup_fields(data, answer, problems)
     if problems:
@@ -103,9 +104,9 @@ def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: lis
     if len(problems) > before:
         return None
     return Finding(
-        id=_text(item.get("id")),
+        id=one_line(item.get("id")),
         quote=(quote or "").strip() or None,
-        requirement_ids=ids,
+        requirement_ids=[one_line(i) for i in ids if one_line(i)],
         coverage_gap=item.get("coverage_gap") is True,
         **texts,
     )
@@ -117,9 +118,9 @@ def _parse_suggestions(items: Any) -> Optional[list[Suggestion]]:
         return None
     items = [item if isinstance(item, dict) else {"suggestion": item} for item in items]
     return [
-        Suggestion(text, _text(item.get("location")), _text(item.get("benefit")))
+        Suggestion(text, one_line(item.get("location")), one_line(item.get("benefit")))
         for item in items
-        if (text := _text(item.get("suggestion")))
+        if (text := one_line(item.get("suggestion")))
     ]
 
 
@@ -128,10 +129,10 @@ def _parse_prior(items: Any, answer: Answer, problems: list[str]) -> None:
         return
     allowed = get_args(PriorStatusName)
     for item in items if isinstance(items, list) else [None]:
-        if not isinstance(item, dict) or not _text(item.get("id")) or item.get("status") not in allowed:
+        if not isinstance(item, dict) or not one_line(item.get("id")) or item.get("status") not in allowed:
             problems.append(f'Each item in "prior_findings" needs an "id" and a "status" of {", ".join(allowed)}.')
         else:
-            answer.prior[_text(item["id"])] = (item["status"], _text(item.get("reason")))
+            answer.prior[one_line(item["id"])] = (item["status"], one_line(item.get("reason")))
 
 
 def _list(data: dict, name: str, problems: list[str]) -> list:
@@ -142,32 +143,13 @@ def _list(data: dict, name: str, problems: list[str]) -> list:
 
 
 def _parse_lookup_fields(data: dict, answer: Answer, problems: list[str]) -> None:
-    for number, item in enumerate(_list(data, "lookups", problems), 1):
-        where = f"Lookup {number}"
-        if not isinstance(item, dict):
-            problems.append(f"{where} must be an object.")
-            continue
-        kind = item.get("kind")
-        if kind not in KINDS:
-            problems.append(f'{where}: "kind" is "{kind}", but must be one of {", ".join(KINDS)}.')
-            continue
-        target, why = _text(item.get(_TARGETS[kind])), _text(item.get("why"))
-        if not target:
-            problems.append(f'{where}: "{_TARGETS[kind]}" must be text.')
-        if not why:
-            problems.append(f'{where}: "why" must be text.')
-        where_to_search = _text(item.get("path")) if kind == "search" else ""
-        if kind == "search" and item.get("path") is not None and not isinstance(item["path"], str):
-            problems.append(f'{where}: "path" must be text.')
-        answer.lookups.append(
-            Lookup(kind, target, why, path=where_to_search or None, lines=_text(item.get("lines")) or None)
-        )
+    answer.lookups = parse_lookups(_list(data, "lookups", problems), problems)
 
     for item in _list(data, "withdrawn", problems):
-        if not isinstance(item, dict) or not _text(item.get("id")) or not _text(item.get("reason")):
+        if not isinstance(item, dict) or not one_line(item.get("id")) or not one_line(item.get("reason")):
             problems.append('Each item in "withdrawn" needs an "id" and a "reason".')
         else:
-            answer.withdrawn[_text(item["id"])] = _text(item["reason"])
+            answer.withdrawn[one_line(item["id"])] = one_line(item["reason"])
 
     # Without ids, findings could not be followed into the next answer
     if answer.lookups:
@@ -176,37 +158,39 @@ def _parse_lookup_fields(data: dict, answer: Answer, problems: list[str]) -> Non
             problems.append('Every finding needs its own "id" when you ask for lookups.')
 
 
-def _text(value: Any) -> str:
-    """A value as one line of text. Models sometimes send a number for an id or a line."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
-    return " ".join(value.split()) if isinstance(value, str) else ""
-
-
 class FindingTracker:
     """Keeps every finding a reviewer makes, until it withdraws it with a reason."""
 
     def __init__(self, first: Answer):
-        self._findings = {finding.id or f"#{n}": finding for n, finding in enumerate(first.findings)}
+        self._findings = dict(self._keyed(first, 0))
         self._withdrawn: dict[str, tuple[Finding, str]] = {}
         self.first_findings = [replace(finding) for finding in first.findings]
 
     def update(self, answer: Answer, round_number: int) -> None:
         """Take in the answer to a round of lookups. A finding it simply leaves out stays."""
-        seen = set()
-        for number, finding in enumerate(answer.findings):
-            key = finding.id
-            if not key or key in seen:  # A repeated id must not replace a finding
-                key = f"#{round_number}.{number}"
-            seen.add(key)
+        for key, finding in self._keyed(answer, round_number):
             known = self._findings.get(key) or self._withdrawn.pop(key, (None,))[0]
             finding.first_round = known.first_round if known else round_number
+            if known and finding.severity not in BLOCKING_SEVERITIES:
+                blocking_before = known.severity if known.severity in BLOCKING_SEVERITIES else None
+                finding.lowered_from = blocking_before or known.lowered_from
             self._findings[key] = finding
 
         still_made = {finding.id for finding in answer.findings}
         for key, reason in answer.withdrawn.items():
             if key in self._findings and key not in still_made:
                 self._withdrawn[key] = (self._findings.pop(key), reason)
+
+    @staticmethod
+    def _keyed(answer: Answer, round_number: int) -> Iterator[tuple[str, Finding]]:
+        """Each finding with a key of its own. A repeated or missing id must not replace another finding."""
+        seen = set()
+        for number, finding in enumerate(answer.findings):
+            key = finding.id
+            if not key or key in seen:
+                key = f"\0{round_number}.{number}"  # No id from a reviewer can contain this
+            seen.add(key)
+            yield key, finding
 
     @property
     def findings(self) -> list[Finding]:

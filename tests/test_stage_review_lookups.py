@@ -289,3 +289,37 @@ async def test_a_search_folder_must_be_text(models, spec):  # noqa: F811
     models.add(SOL, first(look("search", "store", path=["src"])), first())
     await _review(spec)
     assert '"path"' in models.requests[1][2].split("could not be read")[1]
+
+
+@pytest.mark.parametrize("ids", [("1", "1"), (None, None), ("#1", None)])
+@pytest.mark.asyncio
+async def test_flaws_that_share_an_id_are_all_kept(models, spec, ids):  # noqa: F811
+    """Otherwise the second would replace the first, and a blocking flaw could vanish."""
+    models.add(SOL, answer(finding("high", id=ids[0], problem="A"), finding("low", id=ids[1], problem="B")))
+    result, _ = await _review(spec)
+    assert [f.problem for f in result.reviews[0].findings] == ["A", "B"]
+    assert result.verdict == "needs_revision"
+
+
+@pytest.mark.asyncio
+async def test_a_flaw_that_no_longer_blocks_says_so(models, spec):  # noqa: F811
+    models.add(SOL, first(look()), first(look()), answer(finding("medium", id="1", problem="They contradict")))
+    result, text = await _review(spec)
+    assert result.verdict == "ready"
+    assert "the reviewer lowered it from high after opening files" in text
+
+
+@pytest.mark.asyncio
+async def test_a_skipped_range_is_still_reported(models, spec, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND", 1)
+    models.add(SOL, first(look(lines="1-1"), look(lines="2-2", why="what it returns")), first())
+    _, text = await _review(spec)
+    assert "src/store.py, lines 2-2 (what it returns)" in text.split("## Checks not performed")[1]
+
+
+@pytest.mark.asyncio
+async def test_a_limit_of_zero_rounds_means_none(models, spec, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "STAGE_REVIEW_MAX_LOOKUP_ROUNDS", 0)
+    models.add(SOL, first(look()), first())
+    result, _ = await _review(spec)
+    assert len(models.requests) == 1 and result.reviews[0].lookups == []

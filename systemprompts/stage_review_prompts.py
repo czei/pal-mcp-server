@@ -1,5 +1,6 @@
 """Prompts for reviews of Spec Kit documents. The format is set out in contracts/reviewer-messages.md."""
 
+import secrets
 from pathlib import PurePath
 from typing import Optional
 
@@ -138,8 +139,8 @@ def build_system_prompt(stage, limits=None, has_prior_findings: bool = False) ->
 
 def build_user_prompt(stage, material, focus_note: Optional[str] = None, prior_findings=()) -> str:
     """The document under review and everything it is checked against (a ReviewMaterial)."""
-    # Part of the document's own hash, so that its text cannot contain a matching end marker
-    tag = material.sha256[:12]
+    # Not known beforehand, so that no file can contain a matching end marker
+    tag = secrets.token_hex(6)
     parts = [_block("DOCUMENT UNDER REVIEW", material.primary, tag)]
     parts += [_block("REFERENCE", reference, tag) for reference in material.references]
 

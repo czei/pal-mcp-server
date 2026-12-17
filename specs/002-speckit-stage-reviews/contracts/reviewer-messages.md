@@ -69,6 +69,7 @@ Every answer is the complete, current review, not a list of changes. IDs stay th
 
 - `lookups`: empty when the reviewer is done. Each needs a `why`, which appears in the report
 - `withdrawn`: findings from an earlier answer that it no longer stands behind, or now sees as suggestions
+- A finding that blocked and comes back at a severity that does not is marked in the report as lowered
 - `suggestions`: the latest list counts. One that cannot be read is dropped, without a repair request
 - `open_checks`: doubts it could not settle, listed under "Doubts to check"
 - `remedy`: begins with "Owner decision:" and the question when only the project's owner can settle it
@@ -89,7 +90,15 @@ It also says how many rounds and how much text are left. On the last round it sa
 
 ## Code reviews
 
-A code review is prose. The reviewer writes its full review and may end it with a fenced JSON block holding only `lookups`, in the form above. The server removes the block, runs the lookups and asks for the complete, updated review. The final result holds the last review and, when lookups ran, the first one under "Review before lookups", so nothing found early is lost.
+A code review is prose. The reviewer writes its full review and may end it with a fenced JSON block holding only `lookups`, in the form above. The server removes the block, runs the lookups and asks for the complete, updated review.
+
+The first review has no time limit of its own, as a code review never had one. The limits above apply to the lookups, counted from the start. A later answer that fails, or is not a review, ends the rounds with the last good review. One that is under a third as long is taken for a remark, and added to the review instead of replacing it.
+
+When lookups ran, the result adds these to the review in `raw_analysis`:
+
+- `review_before_lookups`: the first review, so nothing found early is lost
+- `files_opened`, with the reasons given, `files_searched_only` and `lookups_refused`
+- `stopped_early` and `open_checks`, if it ended before the reviewer was done
 
 ## Validation
 

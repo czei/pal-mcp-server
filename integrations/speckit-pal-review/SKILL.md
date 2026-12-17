@@ -139,6 +139,10 @@ if the parameter does not exist, on the files changed (`git diff` and `git diff 
 - Focus: correctness, regressions, security, serialization safety, and integration wiring (does
   every new call actually connect).
 
+The reviewer can open other files here too, so wait for the result as in Step 2. If it holds
+`review_before_lookups`, also triage any finding there that the final review neither repeats nor
+withdraws with a reason. Check what is listed under `open_checks` like a doubt.
+
 Triage as in Step 4. There, "fix now" also covers bugs, missing bounds or error handling, races,
 hangs, resource leaks, security holes and missing tests. Add or update a test for each fix, and
 re-run the project's full checks (tests, linter, formatter) until they pass. Then report as in
