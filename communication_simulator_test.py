@@ -364,10 +364,12 @@ class CommunicationSimulator:
         self.logger.info("PAL MCP COMMUNICATION SIMULATOR - TEST RESULTS SUMMARY")
         self.logger.info("=" * 70)
 
-        passed_count = sum(1 for result in self.test_results.values() if result)
-        total_count = len(self.test_results)
+        # Tests left out of this run are neither passes nor failures
+        results = {name: self.test_results[name] for name in self.selected_tests or self.test_results}
+        passed_count = sum(1 for result in results.values() if result)
+        total_count = len(results)
 
-        for test_name, result in self.test_results.items():
+        for test_name, result in results.items():
             status = "PASS" if result else "FAIL"
             # Get test description
             temp_instance = self.test_registry[test_name](verbose=False)

@@ -62,7 +62,7 @@ def divide(x, y):
             precommit_params = {
                 "step": "Initial analysis of dummy_code.py for commit readiness. Please give me a quick one line reply.",
                 "step_number": 1,
-                "total_steps": 2,
+                "total_steps": 3,
                 "next_step_required": True,
                 "findings": "Starting pre-commit validation of dummy_code.py",
                 "path": os.getcwd(),  # Use current working directory as the git repo path
@@ -71,7 +71,7 @@ def divide(x, y):
                 "model": "flash",
             }
 
-            response1, continuation_id = self.call_mcp_tool("precommit", precommit_params)
+            response1, continuation_id = self.call_mcp_tool_direct("precommit", precommit_params)
             if not response1:
                 self.logger.error("  ❌ Step 1: precommit tool failed")
                 return False
@@ -100,7 +100,7 @@ def divide(x, y):
                 "model": "flash",
             }
 
-            response2, _ = self.call_mcp_tool("codereview", codereview_params)
+            response2, _ = self.call_mcp_tool_direct("codereview", codereview_params)
             if not response2:
                 self.logger.error("  ❌ Step 2: codereview tool failed")
                 return False
@@ -124,8 +124,8 @@ def subtract(a, b):
             continue_params = {
                 "continuation_id": continuation_id,
                 "step": "Continue analysis with new_feature.py added. Please give me a quick one line reply about both files.",
-                "step_number": 2,
-                "total_steps": 2,
+                "step_number": 3,
+                "total_steps": 3,
                 "next_step_required": False,
                 "findings": "Continuing pre-commit validation with both dummy_code.py and new_feature.py",
                 "path": os.getcwd(),  # Use current working directory as the git repo path
@@ -134,7 +134,7 @@ def subtract(a, b):
                 "model": "flash",
             }
 
-            response3, _ = self.call_mcp_tool("precommit", continue_params)
+            response3, _ = self.call_mcp_tool_direct("precommit", continue_params)
             if not response3:
                 self.logger.error("  ❌ Step 3: precommit continuation failed")
                 return False

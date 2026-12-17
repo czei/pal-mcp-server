@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import subprocess
+import tempfile
+import threading
 from typing import Optional
 
 from .log_utils import LogUtils
@@ -127,6 +129,8 @@ class Calculator:
     def call_mcp_tool(self, tool_name: str, params: dict) -> tuple[Optional[str], Optional[str]]:
         """Call an MCP tool via standalone server"""
         try:
+            params = self._with_required_defaults(tool_name, params)
+
             # Prepare the MCP initialization and tool call sequence
             init_request = {
                 "jsonrpc": "2.0",
@@ -163,17 +167,7 @@ class Calculator:
 
             self.logger.debug(f"Calling MCP tool {tool_name} with proper initialization")
 
-            # Execute the command with proper handling for async responses
-            # For consensus tool and other long-running tools, we need to ensure
-            # the subprocess doesn't close prematurely
-            result = subprocess.run(
-                server_cmd,
-                input=input_data,
-                text=True,
-                capture_output=True,
-                timeout=3600,  # 1 hour timeout
-                check=False,  # Don't raise on non-zero exit code
-            )
+            result = self._run_until_answered(server_cmd, input_data, answer_id=2)
 
             if result.returncode != 0:
                 self.logger.error(f"Standalone server failed with return code {result.returncode}")
@@ -197,6 +191,61 @@ class Calculator:
         except Exception as e:
             self.logger.error(f"MCP tool call failed: {e}")
             return None, None
+
+    def _with_required_defaults(self, tool_name: str, params: dict) -> dict:
+        """Fill in settings a tool requires but most tests do not care about."""
+        if tool_name == "chat" and "working_directory_absolute_path" not in params:
+            params = {**params, "working_directory_absolute_path": self.test_dir or os.getcwd()}
+        return params
+
+    @staticmethod
+    def _run_until_answered(server_cmd: list[str], input_data: str, answer_id: int, timeout: int = 3600):
+        """Run the server, and close its input only once it has answered.
+
+        The MCP library drops any request still running when input ends, so closing it straight
+        after sending (as subprocess.run does) loses the answer of every tool that calls a model.
+        """
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr_file:
+            process = subprocess.Popen(
+                server_cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stderr_file,
+                text=True,
+                encoding="utf-8",
+            )
+            timed_out = threading.Event()
+
+            def stop():
+                timed_out.set()
+                process.kill()
+
+            timer = threading.Timer(timeout, stop)
+            timer.start()
+            lines = []
+            try:
+                process.stdin.write(input_data)
+                process.stdin.flush()
+                for line in process.stdout:
+                    lines.append(line)
+                    try:
+                        if json.loads(line).get("id") == answer_id:
+                            break
+                    except (json.JSONDecodeError, AttributeError):
+                        continue
+                process.stdin.close()
+                lines.extend(process.stdout)
+                process.wait()
+            finally:
+                timer.cancel()
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+                process.stdout.close()
+            if timed_out.is_set():
+                raise subprocess.TimeoutExpired(server_cmd, timeout)
+            stderr_file.seek(0)
+            return subprocess.CompletedProcess(server_cmd, process.returncode, "".join(lines), stderr_file.read())
 
     def _parse_mcp_response(self, stdout: str, expected_id: int = 2) -> Optional[str]:
         """Parse MCP JSON-RPC response from stdout"""

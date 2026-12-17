@@ -22,7 +22,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick` on the branch as it stands, and fix or record any failure. The last two have not been run on this branch's earlier commits
+- [X] T001 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick` on the branch as it stands, and fix or record any failure. The last two have not been run on this branch's earlier commits. **Result**: quality checks pass. The quick simulator run could never pass because of five faults in the tests themselves, now fixed; 6 of 6 pass. Integration tests: 11 of 16 fail because of this machine's setup. Nine need a local Ollama model, but `.env` points them at DeepSeek, which has no balance; one needs the folder trusted in Gemini; one fails at random, also on `main`
 - [ ] T002 Create empty packages `tools/stage_review/__init__.py` and `tools/project_lookup/__init__.py`
 - [ ] T003 [P] Add settings to `config.py` and document them in `.env.example`: `STAGE_REVIEW_MODELS` (default `gpt-6.2-sol,gemini-4-neon`), `STAGE_REVIEW_TIMEOUT_SECONDS` (600), `STAGE_REVIEW_MAX_LOOKUP_ROUNDS` (6), `STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND` (6), `STAGE_REVIEW_MAX_LOOKUP_TOKENS` (60000). Extend the existing validation in `config.py` so each number must be above 0
 - [ ] T004 [P] Add `debate*`, `evaluation*`, `resilience*` and `sessions*` to the packages in `pyproject.toml`; `resilience` imports `debate.errors`, and the server imports the rest. Check it by building a wheel, unpacking it in a temporary folder and importing `server` and `resilience.rate_limiter` from there, not from the checkout

@@ -130,6 +130,7 @@ class ConversationBaseTest(BaseSimulatorTest):
         try:
             tool = self._tools[tool_name]
             self.logger.debug(f"Calling tool '{tool_name}' directly in-process")
+            params = self._with_required_defaults(tool_name, params)
 
             # Set up minimal model context if not provided
             if "model" not in params:
