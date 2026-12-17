@@ -57,7 +57,7 @@ def load_material(request: StageReviewRequest, stage: StageDefinition, context_w
     budget = int(context_window * MATERIAL_SHARE)
 
     try:
-        primary, original = _read(primary_path, request.primary_document, top)
+        primary = _read(primary_path, request.primary_document, top)
     except _Unreadable as reason:
         raise NotReviewable(f"The document {reason}.") from None
     if not primary.raw_text.strip():
@@ -67,13 +67,13 @@ def load_material(request: StageReviewRequest, stage: StageDefinition, context_w
     if primary.tokens > budget:
         raise NotReviewable("The document is too large for the reviewer.")
 
-    material = ReviewMaterial(primary=primary, sha256=hashlib.sha256(original).hexdigest())
+    material = ReviewMaterial(primary=primary)
 
     # The stage's usual references first, so that they are the last to be left out
     expected_names = [name for expected in stage.expected_references for name in expected.file_names]
     for path, given in sorted(reference_paths.items(), key=lambda item: item[0].name not in expected_names):
         try:
-            reference, _ = _read(path, given, top)
+            reference = _read(path, given, top)
         except _Unreadable as reason:
             material.omitted.append((str(path), str(reason)))
             continue
@@ -109,7 +109,7 @@ def _project_folder(document: Path) -> Path:
     return document.parent
 
 
-def _read(path: Path, given: str, top: Path) -> tuple[MaterialFile, bytes]:
+def _read(path: Path, given: str, top: Path) -> MaterialFile:
     """Read a file once. What is hashed, checked and shown all comes from that one copy."""
     if is_secret_name(path) or is_secret_name(given):  # They differ when the path is a link
         raise _Unreadable("has a name used for secrets, so it was not opened")
@@ -135,7 +135,9 @@ def _read(path: Path, given: str, top: Path) -> tuple[MaterialFile, bytes]:
 
     numbered = _add_line_numbers(text)
     name = path.relative_to(top).as_posix() if path.is_relative_to(top) else path.name
-    return MaterialFile(str(path), name, numbered, text, estimate_tokens(numbered)), original
+    return MaterialFile(
+        str(path), name, numbered, text, estimate_tokens(numbered), hashlib.sha256(original).hexdigest()
+    )
 
 
 def _holds(text: str, pattern: Optional[str]) -> bool:

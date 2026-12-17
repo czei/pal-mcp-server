@@ -154,6 +154,7 @@ def _record_section(result: StageReviewResult) -> str:
         "date": date.today().isoformat(),
         "document": PurePath(result.request.primary_document).name,
         "document_sha256": result.material.sha256,
+        "references": {reference.name: reference.sha256 for reference in result.material.references},
         "verdict": result.verdict,
         "reviewers": [review.model for review in result.reviews if review.usable],
         "files_opened": [],

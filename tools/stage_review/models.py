@@ -61,15 +61,19 @@ class MaterialFile:
     text: str  # With line numbers
     raw_text: str  # As written, for finding quotes
     tokens: int
+    sha256: str  # Of the original bytes
 
 
 @dataclass
 class ReviewMaterial:
     primary: MaterialFile
-    sha256: str  # Of the document's original bytes
     references: list[MaterialFile] = field(default_factory=list)
     omitted: list[tuple[str, str]] = field(default_factory=list)  # (path, reason)
     missing: list[ExpectedReference] = field(default_factory=list)
+
+    @property
+    def sha256(self) -> str:
+        return self.primary.sha256
 
     @property
     def tokens(self) -> int:

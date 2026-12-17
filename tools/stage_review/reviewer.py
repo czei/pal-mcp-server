@@ -375,6 +375,10 @@ def _finish(findings: list[Finding], material: ReviewMaterial) -> list[Finding]:
     return ordered
 
 
+# Models often swap one form of these for another
+_LOOKALIKES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "*": None, "`": None})
+
+
 def _squash(text: str) -> str:
-    """Ignore case, line breaks and Markdown emphasis when looking for a quote."""
-    return " ".join(text.replace("*", "").replace("`", "").split()).casefold()
+    """Ignore case, line breaks, Markdown emphasis and the style of quotes and dashes in a quote."""
+    return " ".join(text.translate(_LOOKALIKES).split()).casefold()

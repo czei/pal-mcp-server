@@ -38,7 +38,7 @@ Types live in `tools/stage_review/models.py`. Nothing is kept between reviews ex
 | Field | Notes |
 |-------|-------|
 | `primary` | Path, content with line numbers, SHA-256 of the original bytes |
-| `references` | Included whole |
+| `references` | Included whole, each with the SHA-256 of its original bytes |
 | `omitted` | Path and reason: did not fit, or could not be read |
 | `missing` | Expected but not supplied, with the checks affected |
 

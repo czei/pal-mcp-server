@@ -97,11 +97,12 @@ class TestReport:
         result, text = await report(
             answer(
                 finding(quote="parcel locations  MUST NOT\nbe shown to customers"),
+                finding(quote="Let customers follow their parcels”"),  # Curly quote, straight in the document
                 finding(quote="Parcels MUST be blue"),
                 finding(quote=None),
             )
         )
-        assert sorted(str(f.quote_found) for f in result.reviews[0].findings) == ["False", "None", "True"]
+        assert sorted(str(f.quote_found) for f in result.reviews[0].findings) == ["False", "None", "True", "True"]
         assert text.count("quote not found") == 1
 
     async def test_independence_is_stated_when_it_is_missing(self, models, spec_file):  # noqa: F811
@@ -129,6 +130,7 @@ class TestReport:
             "date": record["date"],
             "document": "spec.md",
             "document_sha256": result.material.sha256,
+            "references": {},
             "verdict": "needs_revision",
             "reviewers": [SOL],
             "files_opened": [],

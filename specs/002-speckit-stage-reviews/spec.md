@@ -23,7 +23,7 @@ The source article lists what a reviewer should look for at each stage. This fea
 |-------|--------------|--------------|--------------|
 | Specification | **Completeness and ambiguity**: missing requirements, undefined terms, unwritten error and edge behavior | **Consistency and feasibility**: requirements that contradict each other, cannot coexist, or quietly grow the scope | **Testability**: every requirement can be verified; acceptance criteria are measurable |
 | Plan | **Architecture fit**: the design serves the spec and the codebase that actually exists | **Risk and sequencing**: dependency order, migration hazards, rollback paths | **Security and data**: auth boundaries, data flow, secrets, anything touching user data |
-| Tasks | **Traceability**: every requirement and plan commitment has a task, and every task traces back to one | **Decomposition quality**: each task is small, self-contained, and doable without the whole codebase in view | **Ordering and parallelism**: dependencies run the right way; tasks marked parallel share no files |
+| Tasks | **Traceability**: every requirement and plan commitment has a task, and every task traces back to one, or to a quality check the constitution or plan makes mandatory | **Decomposition quality**: each task is small, self-contained, and doable without the whole codebase in view | **Ordering and parallelism**: dependencies run the right way; tasks marked parallel share no files |
 
 The article gives each area to a different model on a panel. This feature gives all three to one strong reviewer from another company. The evidence for that choice, and its limits, are in [research.md](research.md). In short:
 
@@ -159,9 +159,10 @@ For a document where a missed defect would be expensive, the developer asks for 
 ### Edge Cases
 
 - **The preferred reviewer is unavailable**: the next configured outside reviewer is used, and the report names who did the review.
-- **No outside reviewer is available, or the request forbids outside review**: the result is "not reviewed", and nothing is sent to any provider.
-- **The user names a model from the author's company, or one whose company is unknown**: the review runs, marked as not independent. A gate does not accept it as a pass.
-- **The document changes while it is being reviewed, or is fixed afterwards**: the verdict applies only to the version reviewed, and the gate says the current version has not been reviewed.
+- **The request forbids outside review**: the result is "not reviewed", and nothing is sent to any provider. This comes before every other rule.
+- **No outside reviewer is available**, and the user named no model: the same.
+- **The user names a model from the author's company, or one whose company is unknown**: the review runs on that model and no other, because the user chose it. It is marked as not independent, and a gate treats the document as not reviewed.
+- **The document changes while it is being reviewed, or is fixed afterwards**: the verdict applies only to the versions reviewed, of the document and of its reference material. If any of them changed, the gate says the current version has not been reviewed.
 - **The stage is unclear** (for example, a renamed file): the review asks which stage applies instead of guessing.
 - **Documents from several stages are submitted at once**: one is under review and the rest are reference material. If it is not clear which is which, the review asks.
 - **The documents are too large for the reviewer**: the report names what was not seen. If the document under review itself does not fit, the result is "not reviewed".
@@ -192,7 +193,7 @@ For a document where a missed defect would be expensive, the developer asks for 
 - **FR-008**: The default reviewer MUST be configurable, with at least one fallback from another family
 - **FR-009**: The report MUST name the model that did the review, and MUST say so if it was a fallback or not independent of the author. Only models whose family is known may be chosen automatically
 - **FR-010**: The reviewer MUST NOT be shown the calling agent's own findings or opinions about the document
-- **FR-011**: On request, a second reviewer from a third family MUST start from exactly the same material and work independently; reviewers MUST NOT see each other's work or lookups, or debate
+- **FR-011**: On request, and for as long as SC-005 supports it, a second reviewer from a third family MUST start from exactly the same material and work independently; reviewers MUST NOT see each other's work or lookups, or debate
 
 **Material**
 
@@ -206,8 +207,8 @@ For a document where a missed defect would be expensive, the developer asks for 
 **Following hunches**
 
 - **FR-029**: During a review, the reviewer MUST be able to find, search and read project files that were not supplied, in several steps, each informed by the last, without the calling agent or user taking part
-- **FR-030**: Lookups MUST be read-only and MUST NOT reach outside the project, or open secrets or files git ignores. A refused lookup MUST NOT end the review
-- **FR-031**: The reviewer MUST review the supplied material in full, across all focus areas, before its first lookup
+- **FR-030**: Lookups MUST be read-only and MUST NOT reach outside the project, or into secrets or files git ignores. This covers everything a lookup returns: file names, search results and file contents. A file that holds a recognizable secret is withheld whole. A refused lookup MUST NOT end the review
+- **FR-031**: The reviewer MUST review the document and the reference material it was given in full, across all focus areas, before its first lookup
 - **FR-032**: Findings made before a lookup MUST survive it: each one stays in the report or is listed as withdrawn with a reason. Reaching a limit or failing partway MUST NOT lose them
 - **FR-033**: Lookups MUST have configurable limits on time, number and amount of text, and users MUST be able to turn them off
 - **FR-034**: The report MUST list every file opened and every lookup refused
@@ -215,10 +216,10 @@ For a document where a missed defect would be expensive, the developer asks for 
 
 **Findings and verdict**
 
-- **FR-018**: Each finding MUST state its severity, its location, its focus area, what is wrong, and a suggested remedy
+- **FR-018**: Each finding MUST state its severity by the definitions given to every reviewer, its location, its focus area, what is wrong, and a suggested remedy
 - **FR-019**: Findings MUST be listed by severity
 - **FR-020**: Plan and task reviews MUST list coverage gaps by requirement identifier, or by heading when the specification has no identifiers
-- **FR-021**: Each review MUST end with a verdict: "ready for the next stage", or "needs revision" when there is any critical or high finding. The verdict MUST follow from the findings by this fixed rule, not from the reviewer's opinion
+- **FR-021**: Each review MUST end with a verdict: "ready for the next stage", or "needs revision" when there is any critical or high finding. The verdict MUST follow from the findings by this fixed rule, not from the reviewer's opinion. Withdrawn findings do not count. Rejecting a finding afterwards does not change the verdict; the gate decides what follows
 - **FR-022**: A review that cannot run or returns nothing usable MUST be reported as "not reviewed", distinct from both verdicts
 - **FR-023**: The review itself MUST NOT change any document
 - **FR-024**: Users MUST be able to request another review after revising, with earlier findings supplied, and the report MUST say which are resolved
@@ -226,9 +227,9 @@ For a document where a missed defect would be expensive, the developer asks for 
 **Pipeline and records**
 
 - **FR-025**: The automatic gates for the specification, plan and task stages MUST use the matching review
-- **FR-026**: The gate MUST check each finding against the documents before acting on it, and MUST report every finding as fixed, rejected with a reason, or needing the user's decision. It MUST show any check that could not be performed beside the verdict
-- **FR-027**: Every review MUST record its stage, model, finding counts by severity, usage, duration and verdict. The conversation with the reviewer MAY appear in the server log, where it helps explain what happened
-- **FR-028**: The outcome MUST be summarized in a form that can be kept with the feature's documents, with its date and which version of the document was reviewed
+- **FR-026**: The gate MUST check each finding against the documents before acting on it, and MUST report every finding as fixed, rejected with a reason, or needing the user's decision. It MUST show any check that could not be performed beside the verdict. When a document was not reviewed, the gate MUST stop and let the user decide whether to continue
+- **FR-027**: Every request to a model MUST be recorded with its model, provider, status, usage and duration, including failed ones. Every review MUST record its stage, model, finding counts by severity, usage, duration and verdict. The conversation with the reviewer MAY appear in the server log, where it helps explain what happened
+- **FR-028**: The outcome MUST be summarized in a form that can be kept with the feature's documents, with its date and which versions of the document and its reference material were reviewed
 
 ### Key Entities
 
@@ -236,6 +237,7 @@ For a document where a missed defect would be expensive, the developer asks for 
 - **Focus area**: One kind of problem to look for at a stage. Each stage has three.
 - **Document under review**: The one document that findings are raised against.
 - **Reference material**: Other documents used to check it: the original request, specification, plan, design documents, constitution and source files.
+- **Model family**: All models made by one company. In this document, "a different family" and "a different company" mean the same.
 - **Reviewer**: A model from a different family than the document's author.
 - **Lookup**: One request by the reviewer to find, search or read project files it was not given.
 - **Finding**: One reported problem, with severity, location, focus area, explanation and remedy.
@@ -244,7 +246,9 @@ For a document where a missed defect would be expensive, the developer asks for 
 
 ## Success Criteria *(mandatory)*
 
-Measured on a test set fixed before evaluation: at least 10 planted defects per stage across all three focus areas, plus at least one defect-free document per stage. The plan and task sets each include at least 4 further defects that only an unsupplied project file reveals. Each setup runs at least three times per document, and averages are compared.
+Measured on a test set fixed before evaluation: at least 10 planted defects per stage across all three focus areas, plus at least one defect-free document per stage. Each planted defect has a severity, and at least 4 per stage are critical or high. The plan and task sets each include at least 4 further defects that only an unsupplied project file reveals. Each setup runs at least three times per document, and averages are compared.
+
+The general-purpose review is the existing analysis tool, with the same model and the same supplied files. Where two reviews are combined, a defect both found counts once, and runs are paired in a fixed order. SC-005 is judged on all stages together.
 
 ### Measurable Outcomes
 
@@ -259,16 +263,17 @@ Measured on a test set fixed before evaluation: at least 10 planted defects per 
 - **SC-009**: Every existing code review check still passes
 - **SC-010**: Of the planted defects that can only be confirmed in a file nobody supplied, the review finds at least half
 - **SC-011**: With lookups, the review finds at least as many of the other planted defects as it had before its first lookup
-- **SC-012**: No secret, ignored file or file outside the project is ever opened by a lookup, across a test set of attempts that includes links and disguised paths
+- **SC-012**: No name, excerpt or content of a secret, an ignored file or a file outside the project is ever returned by a lookup, across a test set of attempts that includes links and disguised paths
 
 ## Assumptions
 
 - **The author is Claude** unless the request says otherwise, because Claude writes these documents in this workflow.
 - **The requester supplies the document and its usual references.** The reviewer opens anything else it needs.
-- **Time limits are estimates.** A review without lookups took about 2 minutes; how long lookups add has not been measured. SC-006 is confirmed or corrected after the first live runs.
+- **Time limits are estimates.** A review without lookups took about 2 minutes; how long lookups add has not been measured. SC-006 is confirmed or corrected from trial runs, before the evaluation that judges it starts.
 - **Fixing and triage stay with the calling agent**, as in the current gate. Its checking of each finding replaces the cross-examination that debate was meant to provide.
 - **One review per stage by default.** Re-reviews happen on request, not in an automatic loop.
-- **Severity levels match code review**: critical, high, medium and low.
+- **Severity levels match code review**: critical, high, medium and low. What each means for a document is defined in the [reviewer messages](contracts/reviewer-messages.md).
+- **The default reviewer is provisional.** It was chosen on published quality and cost. User Story 6 measures alternatives, and its results decide.
 - **Absolute detection will be well short of 100%.** In the closest published study, the best single reviewer matched under half of the planted errors, so SC-002 is set at half.
 - **A "typical feature document"** is about the size of those in `specs/001-multi-model-agent-teams`.
 

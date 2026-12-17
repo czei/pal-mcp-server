@@ -122,6 +122,7 @@ A review with no findings says so and lists the focus areas checked.
   "date": "2026-12-16",
   "document": "tasks.md",
   "document_sha256": "…",
+  "references": {"spec.md": "…", "plan.md": "…"},
   "verdict": "needs_revision",
   "reviewers": ["gpt-6.2-sol"],
   "files_opened": ["tools/codereview.py"],
@@ -134,9 +135,9 @@ A review with no findings says so and lists the focus areas checked.
 
 The verdict describes the version that was reviewed. The gate decides whether to move on:
 
-- `READY` and independent, document unchanged: proceed. If the review stopped early, say so
+- `READY` and independent, with the document and its references unchanged: proceed. If the review stopped early, say so
 - `NEEDS REVISION`: proceed once every blocking finding is fixed or rejected with a reason. The gate says the fixed version was not re-reviewed
-- `NOT REVIEWED`, or not independent: tell the user, and do not call it a pass
+- `NOT REVIEWED`, or not independent: do not call it a pass. Stop and let the user decide whether to continue
 - Checks not performed: shown beside the verdict. The gate supplies the standard documents itself, so a missing one is a problem to report
 
 ## Errors and questions
