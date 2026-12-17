@@ -51,7 +51,10 @@ class EvaluationReporter:
 
         # Group and aggregate
         groups = self._group_records(filtered, group_by)
-        comparisons = [self._compute_metrics(key, group_records) for key, group_records in groups.items()]
+        comparisons = [
+            self._compute_metrics(group_model, group_task, group_records)
+            for (group_model, group_task), group_records in groups.items()
+        ]
 
         # Sort by query_count descending
         comparisons.sort(key=lambda c: c.get("query_count", 0), reverse=True)
@@ -96,35 +99,31 @@ class EvaluationReporter:
         return filtered
 
     @staticmethod
-    def _group_records(records: list[dict], group_by: str) -> dict[str, list[dict]]:
-        """Group records by the specified key."""
+    def _group_records(records: list[dict], group_by: str) -> dict[tuple, list[dict]]:
+        """Group records by (model, task type). The one not grouped by is None."""
         groups = defaultdict(list)
 
         for r in records:
-            if group_by == "model":
-                key = r.get("model", "unknown")
-            elif group_by == "task_type":
-                key = r.get("task_type", "unknown")
-            elif group_by == "model_and_task_type":
-                key = f"{r.get('model', 'unknown')}:{r.get('task_type', 'unknown')}"
-            else:
-                key = r.get("model", "unknown")
-
-            groups[key].append(r)
+            model = r.get("model", "unknown") if group_by != "task_type" else None
+            task_type = r.get("task_type", "unknown") if group_by in ("task_type", "model_and_task_type") else None
+            groups[(model, task_type)].append(r)
 
         return dict(groups)
 
     @staticmethod
-    def _compute_metrics(key: str, records: list[dict]) -> dict[str, Any]:
-        """Compute aggregated metrics for a group."""
+    def _compute_metrics(model: Optional[str], task_type: Optional[str], records: list[dict]) -> dict[str, Any]:
+        """Compute aggregated metrics for a group. Unknown (null) values are left out of averages."""
         total = len(records)
         if total == 0:
-            return {"key": key, "query_count": 0}
+            return {"model": model, "task_type": task_type, "query_count": 0}
 
-        latencies = [r.get("latency_ms", 0) for r in records]
-        input_tokens = sum(r.get("input_tokens", 0) for r in records)
-        output_tokens = sum(r.get("output_tokens", 0) for r in records)
-        total_tokens = input_tokens + output_tokens
+        latencies = [r["latency_ms"] for r in records if r.get("latency_ms") is not None]
+        token_counts = [
+            (r.get("input_tokens") or 0) + (r.get("output_tokens") or 0)
+            for r in records
+            if r.get("input_tokens") is not None or r.get("output_tokens") is not None
+        ]
+        total_tokens = sum(token_counts)
         successes = sum(1 for r in records if r.get("status") == "success")
         follow_ups = sum(1 for r in records if r.get("is_follow_up"))
 
@@ -133,19 +132,17 @@ class EvaluationReporter:
         for r in records:
             sid = r.get("session_id", "")
             if sid:
-                sessions[sid] = max(sessions[sid], r.get("exchange_number", 0))
+                sessions[sid] = max(sessions[sid], r.get("exchange_number") or 0)
 
         avg_follow_up_depth = sum(sessions.values()) / len(sessions) if sessions else 0
 
-        # Split key for model_and_task_type
-        parts = key.split(":", 1)
         result = {
-            "model": parts[0] if len(parts) >= 1 else key,
-            "task_type": parts[1] if len(parts) > 1 else None,
+            "model": model,
+            "task_type": task_type,
             "query_count": total,
-            "avg_latency_ms": int(sum(latencies) / total) if total else 0,
+            "avg_latency_ms": int(sum(latencies) / len(latencies)) if latencies else 0,
             "total_tokens": total_tokens,
-            "avg_tokens_per_response": int(total_tokens / total) if total else 0,
+            "avg_tokens_per_response": int(total_tokens / len(token_counts)) if token_counts else 0,
             "success_rate": round(successes / total, 3) if total else 0,
             "follow_up_rate": round(follow_ups / total, 3) if total else 0,
             "avg_follow_up_depth": round(avg_follow_up_depth, 1),

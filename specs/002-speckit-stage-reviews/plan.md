@@ -19,7 +19,7 @@ This replaces a first plan built on a three-model debate. The evidence for the c
 **Project Type**: MCP server
 **Performance Goals**: Report within 8 minutes in 90% of reviews (SC-006); hard limit 10 minutes. Both are estimates until the first live runs
 **Constraints**: No document text in logs; the server writes nothing to the project; lookups are read-only, inside the project, never secrets or ignored files; existing code reviews unchanged apart from lookups (step 8)
-**Scale/Scope**: One model call, plus up to 6 more to follow hunches. About 32,000 tokens for a typical document set. Each call resends what came before, so a review that uses every lookup could total about 430,000 input tokens. Two small packages, edits to six existing source files
+**Scale/Scope**: One model call, plus up to 6 more to follow hunches. About 32,000 tokens for a typical document set. Each call resends what came before, so a review that uses every lookup could total about 430,000 input tokens. Two small packages, edits to seven existing source files
 
 ## Constitution Check
 
@@ -74,6 +74,7 @@ resilience/registry.py                 # NEW: shared limiters and breakers per p
 tools/codereview.py                  # CHANGED: new parameters, dispatch
 evaluation/reporter.py               # CHANGED: accept unknown token counts; label groups correctly
 resilience/circuit_breaker.py        # CHANGED: one probe at a time while half open
+providers/openai_compatible.py       # CHANGED: never log prompts or answers; read Responses endpoint usage
 server.py                            # CHANGED: mark automatic model choice; always offer compare_models; caller instructions
 config.py, .env.example              # CHANGED: STAGE_REVIEW_MODELS, time and lookup limits
 pyproject.toml                       # CHANGED: package debate, evaluation, resilience, sessions

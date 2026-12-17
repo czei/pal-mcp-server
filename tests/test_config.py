@@ -38,3 +38,26 @@ class TestConfig:
         assert TEMPERATURE_ANALYTICAL == 1.0
         assert TEMPERATURE_BALANCED == 1.0
         assert TEMPERATURE_CREATIVE == 1.0
+
+
+class TestStageReviewConfig:
+    """Settings for reviews of Spec Kit documents"""
+
+    def test_defaults_are_valid(self):
+        import config
+
+        assert config.STAGE_REVIEW_MODELS[0] == "gpt-6.2-sol"
+        assert config.validate_stage_review_config() == []
+
+    def test_limits_must_be_above_zero(self, monkeypatch):
+        import config
+
+        for name in (
+            "STAGE_REVIEW_TIMEOUT_SECONDS",
+            "STAGE_REVIEW_MAX_LOOKUP_ROUNDS",
+            "STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND",
+            "STAGE_REVIEW_MAX_LOOKUP_TOKENS",
+        ):
+            with monkeypatch.context() as patched:
+                patched.setattr(config, name, 0)
+                assert any(name in error for error in config.validate_stage_review_config())

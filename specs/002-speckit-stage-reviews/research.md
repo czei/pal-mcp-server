@@ -144,6 +144,12 @@ Found while designing the debate version, and fixed on this branch at the user's
   - *Have Claude fetch what the reviewer asks for*, as in feature 001. Each step of a hunch would need another round trip, and Claude would decide what the reviewer sees.
   - *Send more files up front*. Nobody can guess what a reviewer will suspect, and one study found that adding fixed context lowered detection for all eight models tested ([arXiv 2603.26130](https://arxiv.org/html/2603.26130v1), one author, not peer reviewed).
 
+## R-012: Two provider faults that had to be fixed first (done)
+
+- **Answers and prompts were logged.** At debug level, the OpenAI-style providers logged each full answer and the start of every prompt. FR-027 forbids that for reviews. They now log sizes only.
+- **Token counts were always 0** for models on OpenAI's Responses endpoint, which includes the default reviewer. The evaluation's cost figures depend on them.
+- **Tests**: `tests/test_provider_log_privacy.py`
+
 ## Found along the way, not fixed here
 
 1. **Code review defaulted to a three-model panel** in the server instructions. Changed on 2026-12-16 to one outside reviewer, at the user's request.

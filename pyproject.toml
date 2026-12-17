@@ -12,17 +12,15 @@ dependencies = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["tools*", "providers*", "systemprompts*", "utils*", "conf*", "clink*"]
+include = ["tools*", "providers*", "systemprompts*", "utils*", "conf*", "clink*", "debate*", "evaluation*", "resilience*", "sessions*"]
 
 [tool.setuptools]
 py-modules = ["server", "config"]
 
 [tool.setuptools.package-data]
-"*" = [
-    "conf/*.json",
-    "conf/cli_clients/*.json",
-    "systemprompts/clink/*.txt",
-]
+# Paths are relative to each package
+"conf" = ["*.json", "cli_clients/*.json"]
+"systemprompts" = ["clink/*.txt"]
 
 [tool.setuptools.data-files]
 "conf" = [

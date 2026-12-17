@@ -1,0 +1,123 @@
+"""Types for reviews of Spec Kit documents. See specs/002-speckit-stage-reviews/data-model.md."""
+
+from dataclasses import dataclass, field
+from typing import Literal, Optional
+
+Stage = Literal["spec", "plan", "tasks"]
+Severity = Literal["critical", "high", "medium", "low"]
+Verdict = Literal["ready", "needs_revision", "not_reviewed"]
+Independence = Literal["independent", "same_family", "not_verified"]
+
+SEVERITIES: tuple[Severity, ...] = ("critical", "high", "medium", "low")
+BLOCKING_SEVERITIES: tuple[Severity, ...] = ("critical", "high")
+
+
+@dataclass(frozen=True)
+class FocusArea:
+    """One kind of problem to look for at a stage."""
+
+    id: str
+    title: str
+    looks_for: str
+
+
+@dataclass(frozen=True)
+class ExpectedReference:
+    """Material a stage is normally checked against."""
+
+    name: str
+    file_names: tuple[str, ...]
+    checks: str  # What cannot be checked without it
+
+
+@dataclass(frozen=True)
+class StageDefinition:
+    stage: Stage
+    title: str
+    standard_name: str
+    focus_areas: tuple[FocusArea, ...]
+    expected_references: tuple[ExpectedReference, ...]
+    out_of_scope: str  # What belongs to a later stage
+
+
+@dataclass
+class StageReviewRequest:
+    stage: Stage
+    primary_document: str
+    references: list[str] = field(default_factory=list)
+    focus_note: Optional[str] = None
+    named_model: Optional[str] = None  # Only when the user chose one
+    author_family: str = "anthropic"
+    severity_filter: str = "all"
+    outside_review_allowed: bool = True
+    ignored_options: list[str] = field(default_factory=list)  # Sent, but without effect here
+
+
+@dataclass
+class MaterialFile:
+    path: str
+    text: str  # With line numbers
+    raw_text: str  # As written, for finding quotes
+    tokens: int
+
+
+@dataclass
+class ReviewMaterial:
+    primary: MaterialFile
+    sha256: str  # Of the document's original bytes
+    references: list[MaterialFile] = field(default_factory=list)
+    omitted: list[tuple[str, str]] = field(default_factory=list)  # (path, reason)
+    missing: list[ExpectedReference] = field(default_factory=list)
+
+    @property
+    def tokens(self) -> int:
+        return self.primary.tokens + sum(reference.tokens for reference in self.references)
+
+
+@dataclass
+class Finding:
+    id: str
+    severity: Severity
+    focus_area: str
+    location: str
+    problem: str
+    remedy: str
+    quote: Optional[str] = None
+    quote_found: Optional[bool] = None  # None when there is no quote to look for
+    requirement_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Review:
+    """One reviewer's work."""
+
+    model: str
+    family: Optional[str]
+    independence: Independence
+    fallback: bool = False
+    findings: list[Finding] = field(default_factory=list)
+    error_type: Optional[str] = None  # Set if the review failed
+    raw_answer: Optional[str] = None  # Only when the answer could not be read
+    duration_ms: int = 0
+
+    @property
+    def usable(self) -> bool:
+        return self.error_type is None
+
+
+@dataclass
+class StageReviewResult:
+    definition: StageDefinition
+    request: StageReviewRequest
+    verdict: Verdict
+    reason: Optional[str] = None  # Why there was no review
+    material: Optional[ReviewMaterial] = None
+    reviews: list[Review] = field(default_factory=list)
+
+    @property
+    def blocking(self) -> list[Finding]:
+        return [f for review in self.reviews for f in review.findings if f.severity in BLOCKING_SEVERITIES]
+
+
+class NotReviewable(Exception):
+    """The document itself cannot be reviewed. The message is shown to the user."""

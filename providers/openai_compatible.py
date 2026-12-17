@@ -345,10 +345,8 @@ class OpenAICompatibleProvider(ModelProvider):
                 if isinstance(msg, dict) and "content" in msg:
                     for content_item in msg.get("content", []):
                         if isinstance(content_item, dict) and "text" in content_item:
-                            # Truncate long text and add ellipsis
-                            text = content_item["text"]
-                            if len(text) > 100:
-                                content_item["text"] = text[:100] + "... [truncated]"
+                            # Prompts carry the user's files, so log only their size
+                            content_item["text"] = f"[{len(content_item['text'])} characters]"
 
         # Remove any API keys that might be in headers/auth
         sanitized.pop("api_key", None)
@@ -375,7 +373,7 @@ class OpenAICompatibleProvider(ModelProvider):
             raise ValueError(f"o3-pro response missing output_text field. Response type: {type(response).__name__}")
 
         content = response.output_text
-        logging.debug(f"Extracted output_text: '{content}' (type: {type(content)})")
+        logging.debug(f"Extracted output_text: {len(content or '')} characters (type: {type(content)})")
 
         if content is None:
             raise ValueError("o3-pro returned None for output_text")
@@ -714,8 +712,13 @@ class OpenAICompatibleProvider(ModelProvider):
 
         if hasattr(response, "usage") and response.usage:
             # Safely extract token counts with None handling
-            usage["input_tokens"] = getattr(response.usage, "prompt_tokens", 0) or 0
-            usage["output_tokens"] = getattr(response.usage, "completion_tokens", 0) or 0
+            # Chat completions and the Responses endpoint name these differently
+            for key, names in (
+                ("input_tokens", ("prompt_tokens", "input_tokens")),
+                ("output_tokens", ("completion_tokens", "output_tokens")),
+            ):
+                counts = (getattr(response.usage, name, None) for name in names)
+                usage[key] = next((count for count in counts if isinstance(count, int) and count), 0)
             usage["total_tokens"] = getattr(response.usage, "total_tokens", 0) or 0
 
         return usage

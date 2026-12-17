@@ -232,6 +232,34 @@ EVALUATION_LOG_DIR = get_env("EVALUATION_LOG_DIR", "./logs") or "./logs"
 EVALUATION_RETENTION_DAYS = int(get_env("EVALUATION_RETENTION_DAYS", "30") or "30")
 
 # =============================================================================
+# Stage Review Configuration (Spec Kit specifications, plans and task lists)
+# =============================================================================
+
+# Reviewers in order of preference. The first one available from a different company than the
+# document's author is used, so list at least two companies.
+STAGE_REVIEW_MODELS = _parse_model_list("STAGE_REVIEW_MODELS") or ["gpt-6.2-sol", "gemini-4-neon"]
+
+# Time limit for a whole review, in seconds
+STAGE_REVIEW_TIMEOUT_SECONDS = int(get_env("STAGE_REVIEW_TIMEOUT_SECONDS", "600") or "600")
+
+# How far a reviewer may go in opening project files it was not given
+STAGE_REVIEW_MAX_LOOKUP_ROUNDS = int(get_env("STAGE_REVIEW_MAX_LOOKUP_ROUNDS", "6") or "6")
+STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND = int(get_env("STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND", "6") or "6")
+STAGE_REVIEW_MAX_LOOKUP_TOKENS = int(get_env("STAGE_REVIEW_MAX_LOOKUP_TOKENS", "60000") or "60000")
+
+
+def validate_stage_review_config() -> list[str]:
+    """Return a message for each stage review setting that cannot work."""
+    limits = {
+        "STAGE_REVIEW_TIMEOUT_SECONDS": STAGE_REVIEW_TIMEOUT_SECONDS,
+        "STAGE_REVIEW_MAX_LOOKUP_ROUNDS": STAGE_REVIEW_MAX_LOOKUP_ROUNDS,
+        "STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND": STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND,
+        "STAGE_REVIEW_MAX_LOOKUP_TOKENS": STAGE_REVIEW_MAX_LOOKUP_TOKENS,
+    }
+    return [f"{name}={value} must be > 0" for name, value in limits.items() if value <= 0]
+
+
+# =============================================================================
 # Resilience Configuration (per-provider)
 # =============================================================================
 

@@ -282,14 +282,17 @@ TOOLS = {
 # Register debate tools if feature enabled
 from config import DEBATE_FEATURE_ENABLED as _DEBATE_ENABLED  # noqa: E402
 
+# Offered with debate on or off: reviews are logged either way
+from tools.compare_models import CompareModelsTool  # noqa: E402
+
+TOOLS["compare_models"] = CompareModelsTool()
+
 if _DEBATE_ENABLED:
-    from tools.compare_models import CompareModelsTool
     from tools.destroy_session import DestroySessionTool
     from tools.follow_up import FollowUpTool
     from tools.list_sessions import ListSessionsTool
 
     TOOLS["follow_up"] = FollowUpTool()
-    TOOLS["compare_models"] = CompareModelsTool()
     TOOLS["list_sessions"] = ListSessionsTool()
     TOOLS["destroy_session"] = DestroySessionTool()
 
@@ -1516,6 +1519,11 @@ async def main():
             logger.info("Debate infrastructure initialized")
     else:
         logger.info("Debate feature disabled (DEBATE_FEATURE_ENABLED=false)")
+
+    from config import validate_stage_review_config
+
+    for e in validate_stage_review_config():
+        logger.error(f"Stage review config ERROR: {e}")
 
     # Log startup message
     logger.info("PAL MCP Server starting up...")

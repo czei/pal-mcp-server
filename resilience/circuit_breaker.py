@@ -14,6 +14,7 @@ import asyncio
 import logging
 import time
 from enum import Enum
+from typing import Optional
 
 from debate.errors import ProviderUnavailableError
 
@@ -48,6 +49,7 @@ class CircuitBreaker:
         self._state = CircuitState.CLOSED
         self._failure_count = 0
         self._last_failure_time: float = 0.0
+        self._probe_started: Optional[float] = None  # Set while a probe call is running
         self._lock = asyncio.Lock()
 
     @property
@@ -72,6 +74,7 @@ class CircuitBreaker:
                 elapsed_ms = (time.monotonic() - self._last_failure_time) * 1000
                 if elapsed_ms >= self.reset_timeout_ms:
                     self._state = CircuitState.HALF_OPEN
+                    self._probe_started = time.monotonic()
                     logger.info(
                         f"Circuit breaker for '{self.provider}' → HALF_OPEN " f"(probing after {elapsed_ms:.0f}ms)"
                     )
@@ -81,8 +84,20 @@ class CircuitBreaker:
                     reason=f"Circuit breaker open (resets in " f"{self.reset_timeout_ms - elapsed_ms:.0f}ms)",
                 )
 
-            # HALF_OPEN: allow the probe call through
-            return
+            # HALF_OPEN: one probe at a time. A probe whose caller never reported back stops
+            # counting after the reset timeout, so it cannot block the provider for good.
+            if self._probe_started is not None:
+                if (time.monotonic() - self._probe_started) * 1000 < self.reset_timeout_ms:
+                    raise ProviderUnavailableError(
+                        provider=self.provider,
+                        reason="Circuit breaker half open (another call is testing the provider)",
+                    )
+            self._probe_started = time.monotonic()
+
+    async def release_probe(self) -> None:
+        """Free the probe slot when a call was cancelled, without counting success or failure."""
+        async with self._lock:
+            self._probe_started = None
 
     async def record_success(self) -> None:
         """Record a successful call. Closes circuit if half-open."""
@@ -91,12 +106,14 @@ class CircuitBreaker:
                 logger.info(f"Circuit breaker for '{self.provider}' → CLOSED (probe succeeded)")
             self._state = CircuitState.CLOSED
             self._failure_count = 0
+            self._probe_started = None
 
     async def record_failure(self) -> None:
         """Record a failed call. Opens circuit if threshold reached."""
         async with self._lock:
             self._failure_count += 1
             self._last_failure_time = time.monotonic()
+            self._probe_started = None
 
             if self._state == CircuitState.HALF_OPEN:
                 # Probe failed — reopen
@@ -113,3 +130,4 @@ class CircuitBreaker:
         async with self._lock:
             self._state = CircuitState.CLOSED
             self._failure_count = 0
+            self._probe_started = None
