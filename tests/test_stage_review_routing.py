@@ -140,19 +140,12 @@ async def test_code_review_still_needs_files(models):  # noqa: F811
 
 
 @pytest.mark.asyncio
-async def test_stages_without_a_review_yet(models, spec_file, monkeypatch):  # noqa: F811
-    """A lone plan.md used to get a code review, and must until plan reviews exist."""
-    monkeypatch.delitem(STAGES, "plan", raising=False)
+@pytest.mark.parametrize("name", ["plan.md", "tasks.md"])
+async def test_every_stage_is_recognized_by_name(models, spec_file, name):  # noqa: F811
     models.add(SOL, answer())
-    plan = spec_file.parent / "plan.md"
-    plan.write_text("# Implementation Plan: Parcels\n")
-
-    text = await _call(relevant_files=[str(plan)], next_step_required=True, total_steps=2)
-    assert json.loads(text)["status"] == "pause_for_code_review"
-
-    with pytest.raises(ToolExecutionError, match="plan"):
-        await _call(relevant_files=[str(plan)], review_target="plan")
-    assert models.requests == []
+    path = spec_file.parent / name
+    path.write_text("# Parcels\n")
+    assert (await _call(relevant_files=[str(path)])).startswith(f"# READY for the next stage: {name}")
 
 
 def test_the_schema_offers_the_new_options():

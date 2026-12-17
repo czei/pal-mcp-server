@@ -216,6 +216,7 @@ class TestParsing:
             (answer(finding(remedy=None)), "remedy"),
             (answer(finding(requirement_ids="FR-001")), "requirement_ids"),
             (answer(finding(requirement_ids="")), "requirement_ids"),
+            ('{"findings": [' + "9" * 5_000 + "]}", "JSON"),
             ('{"findings": ' + "[" * 100_000 + "]" * 100_000 + "}", "JSON"),
         ],
     )

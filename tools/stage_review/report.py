@@ -37,6 +37,7 @@ FAILURES = {
     "provider_unavailable": "is failing repeatedly and was not called",
     "provider_error": "returned an error",
     "request_too_long": "cannot take a request this long",
+    "lookup_failed": "could not be answered, as a lookup failed",
     "malformed_answer": "did not answer in a readable format",
 }
 
@@ -57,11 +58,13 @@ def render_report(result: StageReviewResult) -> str:
         if review.usable:
             sections.append(_findings_section(result, review))
             sections.append(_withdrawn_section(review))
+            sections.append(_gaps_section(review))
         elif review.raw_answer:
             sections.append(_raw_answer_section(review))
     if result.verdict != "not_reviewed":
         sections.append(_unperformed_section(result))
         sections += [_files_section(review) for review in result.reviews if review.usable]
+        sections += [_prior_section(review) for review in result.reviews if review.usable]
     if result.material:
         sections.append(_record_section(result))
     return "\n\n".join(section for section in sections if section)
@@ -74,7 +77,7 @@ def _verdict_section(result: StageReviewResult) -> str:
 
     for review in result.reviews:
         if review.usable:
-            lines.append(f"Reviewed as a {result.definition.title} by {review.model}{_independence(review)}.")
+            lines.append(f"Reviewed by {review.model}{_independence(review)}.")
             if review.stopped_early:
                 lines.append(f"The review **stopped early** because {review.stopped_early}. Its findings so far stand.")
     if result.lookups_off and result.verdict != "not_reviewed":
@@ -82,6 +85,11 @@ def _verdict_section(result: StageReviewResult) -> str:
     if result.request.ignored_options:
         names = ", ".join(result.request.ignored_options)
         lines.append(f"These options have no effect on document reviews and were ignored: {names}.")
+
+    for review in result.reviews:
+        if remaining := [entry.finding.id for entry in review.prior_status if entry.status == "not_resolved"]:
+            noun = "earlier finding is" if len(remaining) == 1 else "earlier findings are"
+            lines.append(f"{len(remaining)} {noun} not resolved: {', '.join(remaining)}.")
 
     if result.blocking:
         lines += ["", "Blocking:"]
@@ -143,6 +151,17 @@ def _withdrawn_section(review: Review) -> str:
     return "## Withdrawn findings\n\n" + "\n".join(lines)
 
 
+def _gaps_section(review: Review) -> str:
+    """What the document leaves out, by requirement identifier, or by heading where there is none."""
+    gaps: dict[str, list[str]] = {}
+    for finding in review.findings:
+        if finding.coverage_gap:
+            for name in finding.requirement_ids or [finding.location]:
+                gaps.setdefault(name, []).append(finding.id)
+    lines = [f"- {name} ({', '.join(ids)})" for name, ids in sorted(gaps.items())]
+    return "## Coverage gaps\n\n" + "\n".join(lines) if lines else ""
+
+
 def _files_section(review: Review) -> str:
     lines = [f"- {name}: {'; '.join(dict.fromkeys(why))}" for name, why in sorted(review.files_opened.items())]
     if only_matched := [name for name in review.files_matched if name not in review.files_opened]:
@@ -153,6 +172,17 @@ def _files_section(review: Review) -> str:
     return "## Files the reviewer opened\n\n" + "\n".join(lines).strip() if lines else ""
 
 
+def _prior_section(review: Review) -> str:
+    if not review.prior_status:
+        return ""
+    lines = [
+        f"- {entry.finding.id}, **{entry.status.replace('_', ' ')}**: {_first_sentence(entry.finding.problem)}"
+        + (f" ({entry.reason})" if entry.reason else "")
+        for entry in review.prior_status
+    ]
+    return "## Earlier findings\n\n" + "\n".join(lines)
+
+
 def _unperformed_section(result: StageReviewResult) -> str:
     material = result.material
     lines = [f"- {m.name}: not supplied, so not checked: {m.checks}" for m in material.missing]
@@ -160,6 +190,14 @@ def _unperformed_section(result: StageReviewResult) -> str:
         name = PurePath(path).name
         checks = [e.checks for e in result.definition.expected_references if name in e.file_names]
         lines.append(f"- {name}: {reason}" + (f", so not checked: {checks[0]}" if checks else ""))
+    for review in result.reviews:
+        done = {(entry.kind, entry.target) for entry in review.lookups if entry.outcome == "ok"}
+        skipped = [entry for entry in review.lookups if entry.outcome == "over_limit"]
+        lines += [
+            f"- Not looked at, because of the limits on lookups: {entry.target} ({entry.why})"
+            for entry in skipped
+            if (entry.kind, entry.target) not in done
+        ]
     lines += [f"- Not settled: {check}" for review in result.reviews for check in review.open_checks]
     return "## Checks not performed\n\n" + "\n".join(lines) if lines else ""
 

@@ -9,7 +9,7 @@ When the target resolves to `code`, nothing changes except that a single outside
 | `review_target` | `code`, `spec`, `plan`, `tasks` | inferred | What is under review |
 | `primary_document` | absolute path | inferred | The one document under review |
 | `second_opinion` | boolean | false | Add an independent reviewer from a third company |
-| `prior_findings` | array of `{id, severity, location, problem}` | none | Earlier findings to re-check |
+| `prior_findings` | array of `{id, problem}`, with optional `severity` and `location` | none | Earlier findings to re-check |
 | `allow_lookups` | boolean | true | Let the reviewer open project files that were not listed |
 | `author_family` | string | `anthropic` | Company whose model wrote the document |
 
@@ -55,7 +55,7 @@ The reviewer's first answer is a complete review. It may also ask for lookups; t
 **What is refused**, even if tracked:
 
 - Files git ignores, and anything outside the project after links are resolved
-- Files with names used for secrets: `.env` and variants (not `.env.example`), key and certificate files, credential files such as `.netrc`
+- Files with names used for secrets: `.env` and variants (not examples such as `.env.example`), key and certificate files, credential files such as `.netrc`, and folders such as `.ssh` and `.aws`
 - Files containing a private key or a recognizable API key
 
 The last two rules also apply to files the caller lists for a document review.

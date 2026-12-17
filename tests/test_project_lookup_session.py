@@ -43,7 +43,11 @@ class TestKinds:
         assert "  10│ line10" in reply and "line12" in reply
         assert "line9\n" not in reply and "line13" not in reply
 
-    @pytest.mark.parametrize("lines", ["500-600", "12-10", "abc", "0-0"])
+    @pytest.mark.parametrize("lines", ["1:2", "L1-L2", "1 to 2", "1–2", "1-", "1-end", "1-900"])
+    def test_other_ways_to_write_a_range(self, start, lines):
+        assert "return helper()" in start().run_round([read("src/app.py", lines)])
+
+    @pytest.mark.parametrize("lines", ["500-600", "12-10", "abc", "0-0", "9" * 5_000])
     def test_lines_that_do_not_exist(self, start, lines):
         session = start()
         assert "lines" in session.run_round([read("src/app.py", lines)])
@@ -85,6 +89,10 @@ class TestAccess:
         reply = start().run_round([find("*"), find("**/*"), search("PRIVATE"), search("A=1"), search("token")])
         for hidden in ("ignored.txt", "server.pem", "link-out", "link-env", "notes.md:", "PRIVATE\n", ".env\n"):
             assert hidden not in reply
+
+    def test_find_leaves_out_files_that_hold_a_key(self, start):
+        assert "No matches" in start().run_round([find("notes.md")])
+        assert "No matches" in start().run_round([find("image.png")])
 
     def test_refused_and_missing_look_the_same_to_the_reviewer(self, start):
         session = start()

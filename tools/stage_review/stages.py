@@ -43,6 +43,67 @@ STAGES: dict[str, StageDefinition] = {
         ),
         out_of_scope="code, technology choices, architecture, file structure, task breakdown and effort estimates",
     ),
+    "plan": StageDefinition(
+        stage="plan",
+        title="implementation plan",
+        standard_name="plan.md",
+        focus_areas=(
+            FocusArea(
+                "architecture_fit",
+                "Architecture fit",
+                "requirements the design does not deliver, rules of the constitution it breaks, contradictions between "
+                "the plan and its design documents, and claims about existing code that the code does not bear out",
+            ),
+            FocusArea(
+                "risk_sequencing",
+                "Risk and sequencing",
+                "steps placed before something they depend on, migration hazards, missing rollback paths, and risks "
+                "with no answer",
+            ),
+            FocusArea(
+                "security_data",
+                "Security and data",
+                "gaps in authentication boundaries, data flow, the handling of secrets, and anything that touches "
+                "user data",
+            ),
+        ),
+        expected_references=(
+            ExpectedReference("specification", ("spec.md",), "whether the plan delivers every requirement"),
+            ExpectedReference(
+                "constitution", ("constitution.md",), "whether the plan respects the project's own rules"
+            ),
+        ),
+        out_of_scope="individual tasks, finished code and line-by-line implementation detail",
+    ),
+    "tasks": StageDefinition(
+        stage="tasks",
+        title="task list",
+        standard_name="tasks.md",
+        focus_areas=(
+            FocusArea(
+                "traceability",
+                "Traceability",
+                "a requirement or plan commitment with no task, and tasks that trace to no requirement, plan "
+                "commitment or mandatory quality check",
+            ),
+            FocusArea(
+                "decomposition",
+                "Decomposition quality",
+                "tasks too large or too vague to complete without further design, or that cannot be done without the "
+                "whole codebase in view",
+            ),
+            FocusArea(
+                "ordering_parallelism",
+                "Ordering and parallelism",
+                "tasks placed before something they depend on, and tasks marked parallel that cannot safely be",
+            ),
+        ),
+        expected_references=(
+            ExpectedReference("specification", ("spec.md",), "whether every requirement has a task"),
+            ExpectedReference("plan", ("plan.md",), "whether every commitment in the plan has a task"),
+        ),
+        out_of_scope="finished code and implementation detail a competent developer would settle while doing the task",
+    ),
 }
 
 STANDARD_NAMES = {"spec.md": "spec", "plan.md": "plan", "tasks.md": "tasks"}

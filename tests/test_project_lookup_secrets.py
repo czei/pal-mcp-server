@@ -2,6 +2,7 @@
 
 import random
 import string
+import time
 
 import pytest
 
@@ -88,3 +89,14 @@ def test_keys_in_text(make):
 )
 def test_ordinary_text(text):
     assert not contains_secret(text)
+
+
+@pytest.mark.parametrize("name", ["home/.docker/config.json", "home/.kube/config"])
+def test_more_credential_folders(name):
+    assert is_secret_name(name)
+
+
+def test_a_crafted_file_does_not_take_forever():
+    started = time.monotonic()
+    assert not contains_secret("sk-" * 1_500_000)
+    assert time.monotonic() - started < 5

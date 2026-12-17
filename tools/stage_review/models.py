@@ -43,6 +43,26 @@ class StageDefinition:
     out_of_scope: str  # What belongs to a later stage
 
 
+PriorStatusName = Literal["resolved", "not_resolved", "unclear"]
+
+
+@dataclass
+class PriorFinding:
+    """A finding from an earlier review, to be checked again."""
+
+    id: str
+    severity: str
+    location: str
+    problem: str
+
+
+@dataclass
+class PriorStatus:
+    finding: PriorFinding
+    status: PriorStatusName
+    reason: str = ""
+
+
 @dataclass
 class StageReviewRequest:
     stage: Stage
@@ -53,6 +73,7 @@ class StageReviewRequest:
     author_family: str = "anthropic"
     severity_filter: str = "all"
     outside_review_allowed: bool = True
+    prior_findings: list[PriorFinding] = field(default_factory=list)
     allow_lookups: bool = True  # Let the reviewer open other project files
     ignored_options: list[str] = field(default_factory=list)  # Sent, but without effect here
 
@@ -94,6 +115,7 @@ class Finding:
     quote: Optional[str] = None
     quote_found: Optional[bool] = None  # None when there is no quote to look for
     requirement_ids: list[str] = field(default_factory=list)
+    coverage_gap: bool = False  # The document leaves out something an earlier one calls for
     first_round: int = 0  # 0 for the first answer, otherwise the round of lookups that led to it
 
 
@@ -108,6 +130,7 @@ class Review:
     findings: list[Finding] = field(default_factory=list)
     first_findings: list[Finding] = field(default_factory=list)  # As they were before any lookup
     withdrawn: list[tuple[Finding, str]] = field(default_factory=list)  # With the reviewer's reason
+    prior_status: list[PriorStatus] = field(default_factory=list)  # One per earlier finding
     open_checks: list[str] = field(default_factory=list)  # Doubts it could not settle
     lookups: list[Lookup] = field(default_factory=list)
     files_opened: dict[str, list[str]] = field(default_factory=dict)  # Name to the reasons given

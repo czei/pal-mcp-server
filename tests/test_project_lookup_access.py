@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from tools.project_lookup.access import ProjectAccess
+from tools.project_lookup.access import ProjectAccess, Unreadable, read_bytes
 
 
 def git(folder, *arguments):
@@ -138,6 +138,21 @@ def test_the_innermost_project_counts(project):
     access = ProjectAccess.for_document(str(inner / "spec.md"))
     assert list(access.files()) == ["spec.md"]
     assert access.read("../../src/app.py") is None
+
+
+def test_a_project_that_points_elsewhere_gives_no_access(project):
+    """A project's settings can name any folder as its files."""
+    (project.parent / "elsewhere").mkdir()
+    git(project, "config", "core.worktree", str(project.parent / "elsewhere"))
+    assert ProjectAccess.for_document(str(project / "specs" / "spec.md")) is None
+
+
+def test_reading_a_folder_leaves_nothing_open(project):
+    before = len(os.listdir("/dev/fd")) if os.path.isdir("/dev/fd") else 0
+    for _ in range(20):
+        with pytest.raises(Unreadable):
+            read_bytes(project / "src")
+    assert before == 0 or len(os.listdir("/dev/fd")) <= before + 1
 
 
 def test_no_access_without_git(tmp_path):

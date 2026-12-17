@@ -24,6 +24,9 @@ MAX_LINE_LENGTH = 200
 MIN_USEFUL_TOKENS = 200
 
 # A refusal and a missing file read the same, so a refusal does not reveal that a file exists
+# Between excerpts from different places, so that no quote can match across two of them
+EXCERPT_BREAK = "\n\x00\n"
+
 NOT_AVAILABLE = "This file is not available."
 
 Outcome = Literal["ok", "refused", "not_found", "over_limit"]
@@ -140,9 +143,11 @@ class LookupSession:
         lines = text.split("\n")
         first, last = 1, len(lines)
         if lookup.lines:
-            wanted = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", lookup.lines)
-            first = int(wanted[1]) if wanted else 0
-            last = min(last, int(wanted[2] or wanted[1])) if wanted else 0
+            # Models write ranges in many ways: 10-20, 10:20, L10-L20, "10 to 20", 10-
+            numbers = [int(number) for number in re.findall(r"\d+", lookup.lines[:40])]
+            open_ended = re.search(r"\d\s*[-–:]\s*(?:end)?\s*$", lookup.lines) is not None
+            first = numbers[0] if 1 <= len(numbers) <= 2 else 0
+            last = last if open_ended else min(last, numbers[-1]) if numbers else 0
             if not 1 <= first <= last:
                 return (
                     "not_found",
@@ -164,27 +169,30 @@ class LookupSession:
                     continue
                 if len(matches) == MAX_MATCHES:
                     matches.append("There are more matches. Search for something narrower, or in one folder.")
-                    return "ok", "\n".join(matches), names, "\n".join(excerpts)
+                    return "ok", "\n".join(matches), names, EXCERPT_BREAK.join(excerpts)
                 excerpts.append(_excerpt(line, position))
                 matches.append(f"{name}:{number}: {excerpts[-1]}")
                 if name not in names:
                     names.append(name)
         if not matches:
             return "not_found", "No matches.", [], ""
-        return "ok", "\n".join(matches), names, "\n".join(excerpts)
+        return "ok", "\n".join(matches), names, EXCERPT_BREAK.join(excerpts)
 
     def _find(self, lookup: Lookup) -> tuple[Outcome, str, list[str], str]:
-        self._check_time()
         patterns = {lookup.target, lookup.target.removeprefix("**/")}
-        names = [
-            name
-            for name in self._access.files()
-            if any(fnmatch(name, pattern) or fnmatch(name.rsplit("/", 1)[-1], pattern) for pattern in patterns)
-        ]
+        names: list[str] = []
+        for name in self._access.files():
+            self._check_time()
+            if not any(fnmatch(name, pattern) or fnmatch(name.rsplit("/", 1)[-1], pattern) for pattern in patterns):
+                continue
+            if self._access.read(name) is None:
+                continue  # Not even named, such as a file that holds a key
+            if len(names) == MAX_NAMES:
+                names.append("There are more matches. Use a narrower pattern.")
+                break
+            names.append(name)
         if not names:
             return "not_found", "No matches.", [], ""
-        if len(names) > MAX_NAMES:
-            names = [*names[:MAX_NAMES], f"There are {len(names) - MAX_NAMES} more matches. Use a narrower pattern."]
         return "ok", "\n".join(names), [], ""
 
     def _files_in(self, path: Optional[str]) -> Iterator[str]:

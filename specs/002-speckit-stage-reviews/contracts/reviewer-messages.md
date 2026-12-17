@@ -38,6 +38,7 @@ With a second opinion, both reviewers get the same first request. Neither is tol
       "location": "Phase 3",
       "quote": "short exact excerpt, or null for an omission",
       "requirement_ids": ["FR-012"],
+      "coverage_gap": false,
       "problem": "…",
       "remedy": "…"
     }
@@ -64,7 +65,7 @@ Every answer is the complete, current review, not a list of changes. IDs stay th
 
 The server's reply has one result per lookup, marked as material to review and never as instructions:
 
-- `find`: matching paths
+- `find`: matching paths. A file that may not be opened is not named
 - `search`: matching lines with path and line number. The text is matched literally
 - `read`: the numbered lines, or the whole file if it is short
 - Refused or not found: the same "not available" answer, so a refusal does not reveal that a file exists
@@ -79,6 +80,6 @@ A code review is prose. The reviewer writes its full review and may end it with 
 
 ## Validation
 
-For the first answer, invalid JSON, a missing field (other than `quote` and `requirement_ids`), or an unknown severity or focus area gets one repair request listing the problems. If that fails, the review is "not reviewed" and the raw answer is attached. A later answer that is malformed ends the review with the findings from the last good one.
+For the first answer, invalid JSON, a missing field (other than `quote`, `requirement_ids` and `coverage_gap`), or an unknown severity or focus area gets one repair request listing the problems. If that fails, the review is "not reviewed" and the raw answer is attached. A later answer that is malformed ends the review with the findings from the last good one.
 
 A finding that is missing from a later answer and not listed in `withdrawn` is put back by code.

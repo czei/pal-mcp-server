@@ -249,3 +249,43 @@ async def test_through_the_tool(models, spec):  # noqa: F811
     closed = await server.handle_call_tool("codereview", {**call, "allow_lookups": False})
     assert "src/store.py" in opened[0].text and "src/store.py" not in closed[0].text
     assert len(models.requests) == 3
+
+
+@pytest.mark.asyncio
+async def test_repeated_ids_do_not_erase_a_blocker(models, spec):  # noqa: F811
+    models.add(
+        SOL,
+        first(look()),
+        answer(finding("critical", id="2", problem="Blocker"), finding("low", id="2", problem="Detail")),
+    )
+    result, _ = await _review(spec)
+    assert {f.problem for f in result.reviews[0].findings} == {"They contradict", "Blocker", "Detail"}
+    assert result.verdict == "needs_revision"
+
+
+@pytest.mark.asyncio
+async def test_a_lookup_that_crashes_keeps_the_findings(models, spec, monkeypatch):  # noqa: F811
+    from tools.project_lookup.lookup import LookupSession
+
+    def crash(self, lookups):
+        raise RuntimeError("disk on fire")
+
+    monkeypatch.setattr(LookupSession, "run_round", crash)
+    models.add(SOL, first(look()))
+    result, text = await _review(spec)
+    assert result.verdict == "needs_revision" and "lookup failed" in text
+
+
+@pytest.mark.asyncio
+async def test_lookups_skipped_because_of_a_limit_are_reported(models, spec, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND", 1)
+    models.add(SOL, first(look(), look(target="src/raw.py", why="whether it encrypts")), first())
+    _, text = await _review(spec)
+    assert "src/raw.py (whether it encrypts)" in text.split("## Checks not performed")[1]
+
+
+@pytest.mark.asyncio
+async def test_a_search_folder_must_be_text(models, spec):  # noqa: F811
+    models.add(SOL, first(look("search", "store", path=["src"])), first())
+    await _review(spec)
+    assert '"path"' in models.requests[1][2].split("could not be read")[1]

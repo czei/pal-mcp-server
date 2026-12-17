@@ -19,7 +19,7 @@ Key features:
 import logging
 from typing import TYPE_CHECKING, Any, Literal, Optional
 
-from pydantic import Field, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
@@ -29,7 +29,7 @@ from systemprompts import CODEREVIEW_PROMPT
 from tools.models import ToolOutput
 from tools.shared.base_models import WorkflowRequest
 from tools.shared.exceptions import ToolExecutionError
-from tools.stage_review.models import StageReviewRequest
+from tools.stage_review.models import PriorFinding, StageReviewRequest
 from tools.stage_review.report import render_report
 from tools.stage_review.stages import CODE, STAGES, Target, resolve_target
 from utils.model_family import normalize_family
@@ -65,13 +65,17 @@ CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS = {
     "standards": "Coding standards or style guides to enforce.",
     "severity_filter": "Lowest severity to include when reporting issues (critical/high/medium/low/all).",
     "review_target": (
-        "What is under review: code (default), or a Spec Kit document. Always set this for Spec Kit "
+        "What is under review: code (default), or a Spec Kit spec, plan or tasks document. Always set this for Spec Kit "
         "documents. A document review runs in one call, by one outside model, and ignores the step fields: send "
         "step_number 1, total_steps 1, next_step_required false. Send model 'auto' unless the user names one."
     ),
     "primary_document": (
         "For document reviews: absolute path of the one document under review. List its reference material (spec, plan, "
         "constitution, design documents, source files) in `relevant_files`, as individual files."
+    ),
+    "prior_findings": (
+        "For document reviews after a revision: findings of the earlier review (id, severity, location, problem). The "
+        "report says what became of each."
     ),
     "allow_lookups": (
         "For document reviews: let the reviewer open other files of the project to check what it suspects (default true). "
@@ -81,6 +85,15 @@ CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS = {
         "For document reviews: company whose model wrote the document (default anthropic). The reviewer comes from another."
     ),
 }
+
+
+class PriorFindingInput(BaseModel):
+    """A finding of an earlier document review"""
+
+    id: str
+    problem: str
+    severity: str = ""
+    location: str = ""
 
 
 class CodeReviewRequest(WorkflowRequest):
@@ -131,6 +144,9 @@ class CodeReviewRequest(WorkflowRequest):
     )
     primary_document: Optional[str] = Field(
         None, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"]
+    )
+    prior_findings: Optional[list[PriorFindingInput]] = Field(
+        None, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["prior_findings"]
     )
     allow_lookups: Optional[bool] = Field(True, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["allow_lookups"])
     author_family: Optional[str] = Field(
@@ -276,6 +292,15 @@ class CodeReviewTool(WorkflowTool):
                 "type": "string",
                 "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"],
             },
+            "prior_findings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {name: {"type": "string"} for name in ("id", "severity", "location", "problem")},
+                    "required": ["id", "problem"],
+                },
+                "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["prior_findings"],
+            },
             "allow_lookups": {
                 "type": "boolean",
                 "default": True,
@@ -318,24 +343,18 @@ class CodeReviewTool(WorkflowTool):
         if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
             return CODE  # The usual workflow reports what is wrong with the request
         thread = get_thread(arguments.get("continuation_id") or "")
-        stated = arguments.get("review_target")
-        target = resolve_target(
-            review_target=stated,
+        return resolve_target(
+            review_target=arguments.get("review_target"),
             primary_document=arguments.get("primary_document"),
             relevant_files=files,
             continued_tool=thread.tool_name if thread else None,
         )
-        if target.kind == "stage" and target.stage not in STAGES and not (stated or arguments.get("primary_document")):
-            return CODE  # As before document reviews existed
-        return target
 
     async def _review_document(self, target: Target, arguments: dict[str, Any]) -> str:
         """Run a stage review and return its report. `step` and `findings` never reach the reviewer."""
         from tools.stage_review.reviewer import run_stage_review  # Imports debate, which imports tools
 
         try:
-            if target.stage not in STAGES:
-                raise ValueError(f"Reviews of a {target.stage} document are not available yet.")
             request = self.get_workflow_request_model()(**arguments)
             author = normalize_family(request.author_family or "anthropic")
             if author is None:
@@ -356,6 +375,10 @@ class CodeReviewTool(WorkflowTool):
                         self.get_review_validation_type(request) == "external"
                         and self.get_request_use_assistant_model(request)
                     ),
+                    prior_findings=[
+                        PriorFinding(p.id.strip(), p.severity, p.location, p.problem)
+                        for p in request.prior_findings or []
+                    ],
                     allow_lookups=request.allow_lookups is not False,
                     ignored_options=sorted(
                         name

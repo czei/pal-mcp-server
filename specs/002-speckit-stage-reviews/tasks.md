@@ -117,9 +117,9 @@
 
 **Independent Test**: Review a plan that omits a requirement, breaks a constitution rule and puts a step before its prerequisite. All three are reported.
 
-- [ ] T040 [P] [US2] Write `tests/test_stage_review_plan.py`: the prompt holds the plan rubric and each reference under its own name; a missing specification or constitution is listed with the checks it affects; coverage gaps are listed by requirement ID, or by heading when the specification has none (FR-020); a claim about code that was refused or not reached appears as not verified (FR-015)
-- [ ] T041 [US2] Add the plan stage to `tools/stage_review/stages.py`: focus areas, expected references and which supplied files count as design documents or source
-- [ ] T042 [US2] Add the plan rubric to `systemprompts/stage_review_prompts.py`: unaddressed requirements by ID, constitution conflicts citing the rule, contradictions between design documents, and checking claims about existing code by opening it (depends on T039)
+- [X] T040 [P] [US2] Write `tests/test_stage_review_plan.py`: the prompt holds the plan rubric and each reference under its own name; a missing specification or constitution is listed with the checks it affects; coverage gaps are listed by requirement ID, or by heading when the specification has none (FR-020); a claim about code that was refused or not reached appears as not verified (FR-015)
+- [X] T041 [US2] Add the plan stage to `tools/stage_review/stages.py`: focus areas, expected references and which supplied files count as design documents or source
+- [X] T042 [US2] Add the plan rubric to `systemprompts/stage_review_prompts.py`: unaddressed requirements by ID, constitution conflicts citing the rule, contradictions between design documents, and checking claims about existing code by opening it (depends on T039)
 
 **Checkpoint**: Plan reviews work on request.
 
@@ -131,9 +131,9 @@
 
 **Independent Test**: Review a task list with an uncovered requirement, a task that traces to nothing, and two parallel tasks that change the same file. All three are reported.
 
-- [ ] T043 [P] [US3] Write `tests/test_stage_review_tasks.py`: the prompt asks for gaps against both the specification and the plan; a missing specification is listed as "traceability not checked" and the review still runs; gaps are listed by heading when the specification has no identifiers (FR-020); the rubric excludes mandatory quality tasks from orphans and covers parallel tasks that share a file, depend on each other or name no files
-- [ ] T044 [US3] Add the task list stage to `tools/stage_review/stages.py` (after T041, same file)
-- [ ] T045 [US3] Add the task list rubric to `systemprompts/stage_review_prompts.py`: gaps and orphan tasks, with mandatory quality checks not counted as orphans; tasks too large or vague, with a suggested split; order; parallel tasks that share a file or depend on each other; and "could not be checked" when tasks name no files (after T042, same file)
+- [X] T043 [P] [US3] Write `tests/test_stage_review_tasks.py`: the prompt asks for gaps against both the specification and the plan; a missing specification is listed as "traceability not checked" and the review still runs; gaps are listed by heading when the specification has no identifiers (FR-020); the rubric excludes mandatory quality tasks from orphans and covers parallel tasks that share a file, depend on each other or name no files
+- [X] T044 [US3] Add the task list stage to `tools/stage_review/stages.py` (after T041, same file)
+- [X] T045 [US3] Add the task list rubric to `systemprompts/stage_review_prompts.py`: gaps and orphan tasks, with mandatory quality checks not counted as orphans; tasks too large or vague, with a suggested split; order; parallel tasks that share a file or depend on each other; and "could not be checked" when tasks name no files (after T042, same file)
 
 **Checkpoint**: All three stages can be reviewed on request.
 
@@ -143,8 +143,8 @@
 
 **Purpose**: Check earlier findings after a revision. No story label, because it serves every stage.
 
-- [ ] T046 Write `tests/test_stage_review_prior_findings.py`: earlier findings reach the prompt; each comes back as resolved, not resolved or unclear; one the reviewer leaves out is reported as unclear; they do not affect the verdict unless raised again as findings
-- [ ] T047 Add `prior_findings` across `tools/codereview.py`, `systemprompts/stage_review_prompts.py`, `tools/stage_review/models.py`, `tools/stage_review/reviewer.py` and `tools/stage_review/report.py` (depends on T045, T046)
+- [X] T046 Write `tests/test_stage_review_prior_findings.py`: earlier findings reach the prompt; each comes back as resolved, not resolved or unclear; one the reviewer leaves out is reported as unclear; they do not affect the verdict unless raised again as findings
+- [X] T047 Add `prior_findings` across `tools/codereview.py`, `systemprompts/stage_review_prompts.py`, `tools/stage_review/models.py`, `tools/stage_review/reviewer.py` and `tools/stage_review/report.py` (depends on T045, T046)
 
 ---
 

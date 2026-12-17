@@ -24,6 +24,7 @@ from tools.stage_review.material import MATERIAL_SHARE, check_paths, load_materi
 from tools.stage_review.models import (
     Independence,
     NotReviewable,
+    PriorStatus,
     Review,
     ReviewMaterial,
     StageDefinition,
@@ -186,8 +187,8 @@ async def _review(
         session = LookupSession(access, limits)
     chat = _Chat(
         stage=stage,
-        system_prompt=build_system_prompt(stage, limits if session else None),
-        prompt=build_user_prompt(stage, material, request.focus_note),
+        system_prompt=build_system_prompt(stage, limits if session else None, bool(request.prior_findings)),
+        prompt=build_user_prompt(stage, material, request.focus_note, request.prior_findings),
         deadline=deadline,
         log=log,
         lookups_allowed=session is not None,
@@ -205,8 +206,13 @@ async def _review(
     if answer:
         tracker = FindingTracker(answer)
         review.open_checks = answer.open_checks
+        prior = dict(answer.prior)
         if session:
-            await _follow_hunches(chat, reviewer, answer, session, tracker, review)
+            await _follow_hunches(chat, reviewer, answer, session, tracker, review, prior)
+        review.prior_status = [
+            PriorStatus(finding, *prior.get(finding.id, ("unclear", "The reviewer did not mention it.")))
+            for finding in request.prior_findings
+        ]
         review.first_findings = tracker.first_findings
         review.findings = finish_findings(tracker.findings, material, session.texts if session else [])
         review.withdrawn = tracker.withdrawn
@@ -275,6 +281,7 @@ async def _follow_hunches(
     session: LookupSession,
     tracker: FindingTracker,
     review: Review,
+    prior: dict,
 ) -> None:
     """Run the lookups the reviewer asks for, until it is done, a limit is reached or a request fails.
 
@@ -290,9 +297,13 @@ async def _follow_hunches(
         round_number += 1
         used = estimate_tokens(chat.system_prompt) + estimate_tokens(chat.prompt) + estimate_tokens(chat.raw_answer)
         session.limit_text(int(reviewer.context_window * REQUEST_SHARE) - used - ROUND_OVERHEAD_TOKENS)
-        results = await asyncio.to_thread(session.run_round, answer.lookups)
-        chat.prompt = build_lookup_prompt(chat.prompt, chat.raw_answer, results)
         try:
+            try:
+                results = await asyncio.to_thread(session.run_round, answer.lookups)
+            except Exception:
+                logger.exception("A round of lookups failed")
+                raise _RequestFailed("lookup_failed") from None
+            chat.prompt = build_lookup_prompt(chat.prompt, chat.raw_answer, results)
             if session.limit_reached == "time":
                 raise _RequestFailed("timeout")
             following = await chat.ask(reviewer, "lookup", round_number, answer.lookups[:])
@@ -302,6 +313,7 @@ async def _follow_hunches(
             review.open_checks = _open_checks(answer)
             break
         tracker.update(following, round_number)
+        prior.update(following.prior)
         review.open_checks = following.open_checks
         answer = following
 

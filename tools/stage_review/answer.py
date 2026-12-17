@@ -2,10 +2,16 @@
 
 import json
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional
+from typing import Any, Optional, get_args
 
 from tools.project_lookup.lookup import KINDS, Lookup
-from tools.stage_review.models import SEVERITIES, Finding, ReviewMaterial, StageDefinition
+from tools.stage_review.models import (
+    SEVERITIES,
+    Finding,
+    PriorStatusName,
+    ReviewMaterial,
+    StageDefinition,
+)
 
 # The field of each kind of lookup that says what to look for
 _TARGETS = {"find": "pattern", "search": "text", "read": "path"}
@@ -25,6 +31,7 @@ class Answer:
     withdrawn: dict[str, str] = field(default_factory=dict)  # The reviewer's id to its reason
     lookups: list[Lookup] = field(default_factory=list)
     open_checks: list[str] = field(default_factory=list)
+    prior: dict[str, tuple[PriorStatusName, str]] = field(default_factory=dict)  # Id to status and reason
 
 
 def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = False) -> Answer:
@@ -40,6 +47,8 @@ def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = Fals
         data = json.loads(text[start : end + 1])
     except json.JSONDecodeError as error:
         raise AnswerFormatError([f"The answer is not valid JSON: {error.msg} at line {error.lineno}."]) from None
+    except ValueError:
+        raise AnswerFormatError(["The answer is not valid JSON: it holds a number that is too long."]) from None
     except RecursionError:
         raise AnswerFormatError(["The answer is not valid JSON: it is nested too deeply."]) from None
 
@@ -49,6 +58,8 @@ def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = Fals
 
     problems: list[str] = []
     answer = Answer([_parse_finding(item, number, stage, problems) for number, item in enumerate(items, 1)])
+    _parse_prior(data.get("prior_findings"), answer, problems)
+    answer.open_checks = [text for check in _list(data, "open_checks", problems) if (text := _text(check))]
     if lookups_allowed:
         _parse_lookup_fields(data, answer, problems)
     if problems:
@@ -69,7 +80,7 @@ def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: lis
         if not isinstance(value, str) or not value.strip():
             problems.append(f'{where}: "{name}" must be text.')
         else:
-            texts[name] = value.strip()
+            texts[name] = " ".join(value.split())  # One line, so that it cannot imitate a part of the report
 
     area_ids = [area.id for area in stage.focus_areas]
     for name, allowed in (("severity", list(SEVERITIES)), ("focus_area", area_ids)):
@@ -88,18 +99,35 @@ def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: lis
 
     if len(problems) > before:
         return None
-    return Finding(id=_text(item.get("id")), quote=(quote or "").strip() or None, requirement_ids=ids, **texts)
+    return Finding(
+        id=_text(item.get("id")),
+        quote=(quote or "").strip() or None,
+        requirement_ids=ids,
+        coverage_gap=item.get("coverage_gap") is True,
+        **texts,
+    )
+
+
+def _parse_prior(items: Any, answer: Answer, problems: list[str]) -> None:
+    if items is None:
+        return
+    allowed = get_args(PriorStatusName)
+    for item in items if isinstance(items, list) else [None]:
+        if not isinstance(item, dict) or not _text(item.get("id")) or item.get("status") not in allowed:
+            problems.append(f'Each item in "prior_findings" needs an "id" and a "status" of {", ".join(allowed)}.')
+        else:
+            answer.prior[_text(item["id"])] = (item["status"], _text(item.get("reason")))
+
+
+def _list(data: dict, name: str, problems: list[str]) -> list:
+    value = data.get(name)
+    if value is not None and not isinstance(value, list):
+        problems.append(f'"{name}" must be a list.')
+    return value if isinstance(value, list) else []
 
 
 def _parse_lookup_fields(data: dict, answer: Answer, problems: list[str]) -> None:
-    for name in ("withdrawn", "lookups", "open_checks"):
-        if data.get(name) is None:
-            data[name] = []
-        elif not isinstance(data[name], list):
-            problems.append(f'"{name}" must be a list.')
-            data[name] = []
-
-    for number, item in enumerate(data["lookups"], 1):
+    for number, item in enumerate(_list(data, "lookups", problems), 1):
         where = f"Lookup {number}"
         if not isinstance(item, dict):
             problems.append(f"{where} must be an object.")
@@ -114,17 +142,17 @@ def _parse_lookup_fields(data: dict, answer: Answer, problems: list[str]) -> Non
         if not why:
             problems.append(f'{where}: "why" must be text.')
         where_to_search = _text(item.get("path")) if kind == "search" else ""
+        if kind == "search" and item.get("path") is not None and not isinstance(item["path"], str):
+            problems.append(f'{where}: "path" must be text.')
         answer.lookups.append(
             Lookup(kind, target, why, path=where_to_search or None, lines=_text(item.get("lines")) or None)
         )
 
-    for item in data["withdrawn"]:
+    for item in _list(data, "withdrawn", problems):
         if not isinstance(item, dict) or not _text(item.get("id")) or not _text(item.get("reason")):
             problems.append('Each item in "withdrawn" needs an "id" and a "reason".')
         else:
             answer.withdrawn[_text(item["id"])] = _text(item["reason"])
-
-    answer.open_checks = [text for check in data["open_checks"] if (text := _text(check))]
 
     # Without ids, findings could not be followed into the next answer
     if answer.lookups:
@@ -134,10 +162,10 @@ def _parse_lookup_fields(data: dict, answer: Answer, problems: list[str]) -> Non
 
 
 def _text(value: Any) -> str:
-    """A value as text. Models sometimes send a number for an id or a line."""
+    """A value as one line of text. Models sometimes send a number for an id or a line."""
     if isinstance(value, int) and not isinstance(value, bool):
         return str(value)
-    return value.strip() if isinstance(value, str) else ""
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 class FindingTracker:
@@ -150,8 +178,12 @@ class FindingTracker:
 
     def update(self, answer: Answer, round_number: int) -> None:
         """Take in the answer to a round of lookups. A finding it simply leaves out stays."""
+        seen = set()
         for number, finding in enumerate(answer.findings):
-            key = finding.id or f"#{round_number}.{number}"
+            key = finding.id
+            if not key or key in seen:  # A repeated id must not replace a finding
+                key = f"#{round_number}.{number}"
+            seen.add(key)
             known = self._findings.get(key) or self._withdrawn.pop(key, (None,))[0]
             finding.first_round = known.first_round if known else round_number
             self._findings[key] = finding
@@ -179,7 +211,7 @@ def finish_findings(findings: list[Finding], material: ReviewMaterial, opened_te
         position = None
         if finding.quote:
             quote = _squash(finding.quote)
-            finding.quote_found = any(quote in text for text in texts)
+            finding.quote_found = bool(quote) and any(quote in text for text in texts)
             position = texts[0].find(quote) if quote in texts[0] else None
         positions[id(finding)] = (position if position is not None else len(texts[0]), index)
 

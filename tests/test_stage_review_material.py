@@ -154,3 +154,11 @@ def test_the_original_request_can_be_a_file(folder):
     (folder / "feature-request.md").write_text("Let customers follow parcels")
     missing = _load(folder / "spec.md", folder / "feature-request.md").missing
     assert "original feature request" not in [m.name for m in missing]
+
+
+def test_references_with_the_same_name_stay_apart(folder, tmp_path_factory):
+    others = [tmp_path_factory.mktemp("a") / "notes.md", tmp_path_factory.mktemp("b") / "notes.md"]
+    for path in others:
+        path.write_text(str(path))
+    names = [r.name for r in _load(folder / "spec.md", *others).references]
+    assert names == ["notes.md", "notes.md (2)"]

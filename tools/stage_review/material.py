@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from itertools import count
 from pathlib import Path
 from typing import Optional
 
@@ -73,6 +74,10 @@ def load_material(request: StageReviewRequest, stage: StageDefinition, context_w
         except Unreadable as reason:
             material.omitted.append((str(path), str(reason)))
             continue
+        taken = {material.primary.name, *(r.name for r in material.references)}
+        if reference.name in taken:  # Two files outside the project can share a name
+            copies = (f"{reference.name} ({number})" for number in count(2))
+            reference.name = next(name for name in copies if name not in taken)
         if material.tokens + reference.tokens > budget:
             material.omitted.append((str(path), "did not fit in the reviewer's context window"))
         else:

@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 MAX_FILE_BYTES = 5_000_000
 
-_SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
+_SECRET_FOLDERS = {".ssh", ".aws", ".gnupg", ".docker", ".kube"}
 _SAFE_NAMES = ("*.example", "*.sample", "*.template", "*.pub")
 _SECRET_NAMES = (
     ".env",
@@ -64,7 +64,7 @@ _SECRET_TEXT = re.compile(
     r"""
       -----BEGIN\ (?:[A-Z]+\ )*PRIVATE\ KEY(?:\ BLOCK)?-----
     | \bsk-(?:or-v1-)?[0-9a-f]{32,}                                              # OpenRouter, DeepSeek
-    | \bsk-(?=[\w-]*[0-9])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{32,}               # OpenAI, Anthropic
+    | \bsk-(?P<mixed>[\w-]{32,})                                                # OpenAI, Anthropic
     | \bxai-[A-Za-z0-9]{40,}
     | \bAIza[\w-]{35}                                                            # Google
     | \b(?:AKIA|ASIA)[0-9A-Z]{16}\b                                              # AWS
@@ -93,7 +93,13 @@ def contains_secret(text: str) -> bool:
 
     This cannot recognize an ordinary password.
     """
-    return _SECRET_TEXT.search(text) is not None
+    for match in _SECRET_TEXT.finditer(text):
+        # Real keys mix digits and both cases. Checked here, because lookaheads would scan the same
+        # text over and over in a crafted file
+        mixed = match["mixed"]
+        if mixed is None or all(re.search(kind, mixed) for kind in ("[0-9]", "[a-z]", "[A-Z]")):
+            return True
+    return False
 
 
 class Unreadable(Exception):
@@ -110,14 +116,15 @@ def read_bytes(path: Path) -> bytes:
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     try:
         descriptor = os.open(path, flags)
-        with open(descriptor, "rb") as f:
+        try:
             if not stat.S_ISREG(os.fstat(descriptor).st_mode):
                 raise Unreadable("is not a regular file")
-            original = f.read(MAX_FILE_BYTES + 1)
+            with open(descriptor, "rb", closefd=False) as f:
+                original = f.read(MAX_FILE_BYTES + 1)
+        finally:
+            os.close(descriptor)
     except FileNotFoundError:
         raise Unreadable("was not found") from None
-    except IsADirectoryError:
-        raise Unreadable("is not a regular file") from None
     except OSError as error:
         raise Unreadable(f"could not be read ({type(error).__name__})") from None
     if len(original) > MAX_FILE_BYTES:
@@ -149,17 +156,18 @@ class ProjectAccess:
     @classmethod
     def for_document(cls, document: str) -> Optional["ProjectAccess"]:
         """Access to the git project that holds a document, or None if there is none."""
-        folder = Path(document).resolve().parent
+        resolved = Path(document).resolve()
+        folder = resolved.parent
         try:
             root = Path(os.fsdecode(_git(folder, "rev-parse", "--show-toplevel")).rstrip("\n")).resolve()
+            if root in (Path.home().resolve(), Path(root.anchor)) or not resolved.is_relative_to(root):
+                logger.info("No file lookups: %s is not a project folder around %s", root, resolved)
+                return None
             # --cached lists ignored files too, if they were added anyway, so take those out again
             listed = _names(root, "--cached", "--others", "--exclude-standard")
             ignored = _names(root, "--cached", "--ignored", "--exclude-standard")
         except (OSError, subprocess.SubprocessError) as error:
             logger.info("No file lookups: %s is not in a git project (%s)", folder, type(error).__name__)
-            return None
-        if root in (Path.home().resolve(), Path(root.anchor)):
-            logger.info("No file lookups: the git project is the whole of %s", root)
             return None
         return cls(root, {name for name in listed - ignored if not is_secret_name(name)})
 

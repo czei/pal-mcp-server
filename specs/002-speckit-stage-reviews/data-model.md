@@ -15,7 +15,7 @@ Types live in `tools/stage_review/models.py`. Nothing is kept between reviews ex
 | Stage | Focus area IDs | Expected references |
 |-------|----------------|---------------------|
 | `spec` | `completeness`, `consistency`, `testability` | Original request (the Input line or a file), constitution |
-| `plan` | `architecture_fit`, `risk_sequencing`, `security_data` | Spec, constitution, design documents, source files |
+| `plan` | `architecture_fit`, `risk_sequencing`, `security_data` | Spec, constitution. Design documents and source files are used when supplied or looked up, but not every plan has them, so they are not reported as missing |
 | `tasks` | `traceability`, `decomposition`, `ordering_parallelism` | Spec, plan |
 
 ## StageReviewRequest
@@ -74,7 +74,8 @@ A path is checked again after links are resolved, each time it is opened.
 | `quote` | Short and exact; absent for omissions |
 | `quote_found` | Set by code, from the documents and any opened files |
 | `first_round` | 0 for the first answer. Shows which findings came from lookups |
-| `requirement_ids` | For coverage gaps |
+| `requirement_ids` | The requirements concerned |
+| `coverage_gap` | True if the document leaves out something an earlier one calls for. Listed under "Coverage gaps" |
 | `problem`, `remedy` | Required |
 
 ## Review (one per reviewer)
