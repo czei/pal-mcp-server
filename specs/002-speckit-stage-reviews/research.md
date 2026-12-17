@@ -72,7 +72,7 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
 
 - **Decision**: A new setting, `STAGE_REVIEW_MODELS`, lists reviewers in order of preference: `gpt-6.2-sol`, then `gemini-4-neon`. The first one available from a different family than the author is used. If the user names a model, that one is used. A second opinion takes the next model from a third family.
 - **Rationale**: E-002 and E-004. Sol scores 57 on the Artificial Analysis index at $1.01 per task; Neon 62 at $6.44; GPT-6.2 Astra 62 at $4.00. Sol did the two reviews in E-005. Whether a stronger model is worth its price is measured in R-007.
-- **Detail**: The server replaces `auto` with a concrete model before the tool runs, so it will also pass along that the choice was automatic. Otherwise every request would look as if the user had named a model.
+- **Detail**: The server replaces `auto` with a concrete model before the tool runs, so it will also pass along that the choice was automatic. The same applies when no model was sent. Otherwise every request would look as if the user had named a model.
 - **Families**: `utils/model_family.py` maps a model ID to its company by name, then by the vendor prefix of an OpenRouter ID. A model of unknown family is never chosen automatically; if the user names one, the report says its independence is not verified.
 
 ## R-003: Structured findings, verdict in code
@@ -95,7 +95,7 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
 ## R-006: Records
 
 - **Decision**: One event per request in `logs/evaluation.jsonl`, so repairs and failed attempts are counted too. `task_type` is `codereview-spec`, `codereview-plan` or `codereview-tasks`. A colon would break `compare_models`, which splits its group names on one.
-- **Rationale**: `compare_models` already groups by model and task type, so it needs no changes. For the history of a single review, read the log or the record saved with the feature. Failures are logged by type only, because provider error text can echo a document.
+- **Rationale**: `compare_models` already groups by model and task type. It adds up token counts and crashes on the null we log when a provider reports no usage, so it needs a small fix. It also puts the task type in the `model` field when grouping by task type, and is missing when debate is off. Both are fixed too, because Principle V requires these queries to work. For the history of a single review, read the log or the record saved with the feature. Failures are logged by type only, because provider error text can echo a document.
 
 ## R-007: Measuring it
 
@@ -107,7 +107,8 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
   5. The new review with a stronger model (Astra or Neon)
 - **Lookups**: Findings are recorded before the first lookup and at the end, so every run also shows what lookups added or lost (SC-011), without extra calls.
 - **Scoring**: A person matches findings to planted defects and judges the rest, without seeing which setup produced them. Scoring rules are committed before the first run.
-- **Cost**: Paid calls, so it is not part of the unit tests.
+- **Keeping the answers hidden**: Each test document comes with a small project of its own. The script copies that project to a temporary folder outside this repository and puts it under git there. Otherwise a reviewer that can open project files could find the answer key.
+- **Cost**: Paid calls, so it is not part of the unit tests. About 90 reviews, at most roughly $170 if every one uses every lookup. The script prints its estimate and runs only when told to.
 
 ## R-008: Files visible in every round (done)
 
@@ -135,7 +136,8 @@ Found while designing the debate version, and fixed on this branch at the user's
   - Reviewing first protects against the tunnel vision in E-006, and means a timeout partway still leaves a full review.
   - Asking in text works with every provider the same way. Principle IV defers translating each company's own tool-calling format.
   - The server decides what may be opened, so one set of rules and tests covers every model.
-- **Access**: Git's own list of project files, minus secret names and files containing recognizable keys. Starting from git's list keeps out `.env`, logs and virtual environments without listing them one by one.
+- **Access**: Git's own list of project files, minus files git ignores but still tracks, secret names, and files containing recognizable keys. Starting from git's list keeps out `.env`, logs and virtual environments without listing them one by one.
+- **In code reviews**: The answer there is prose, not JSON. The reviewer adds its lookups as a JSON block at the end, and code cannot tell whether a finding was dropped between answers. So the result holds the final review and, when lookups ran, the first one as well.
 - **Limits**: 6 rounds and 60,000 tokens are starting guesses, about twice the size of a typical document set. Step 6 sets them from real use.
 - **Alternatives considered**:
   - *Run the Codex or Gemini command-line tool through `clink`*. They already explore on their own. But Codex's read-only mode only blocks writing: in a test with dummy files it read a `.env` and a file outside the project. This would also tie reviews to the companies that offer such a tool.
@@ -150,5 +152,5 @@ Found while designing the debate version, and fixed on this branch at the user's
 4. Single-model `thinkdeep` accepts files but does not show them to the model.
 5. Images reach debating models in round 1 only.
 6. Code review's `focus_on`, `standards` and `review_type` are stored after the outside review has run, so in a one-step review they do not reach the reviewer.
-7. `pyproject.toml` does not package `debate`, `sessions`, `evaluation` or `resilience`. This feature adds the last two, which it uses.
+7. `pyproject.toml` does not package `debate`, `sessions`, `evaluation` or `resilience`. This feature adds all four: it uses the last two, and they and the server import the others.
 8. `clink` started Codex with its sandbox and approval prompts off, and Gemini with every action approved, so either could change files. Changed on 2026-12-16 to read-only, at the user's request. They can still read secrets.

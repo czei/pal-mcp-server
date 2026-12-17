@@ -73,6 +73,10 @@ It also says how many rounds and how much text are left. On the last round it sa
 
 `prior_findings` is asked for only when earlier findings were supplied. The reviewer is told to check each against the document, not to trust it, and to answer `unclear` if it cannot identify the problem.
 
+## Code reviews
+
+A code review is prose. The reviewer writes its full review and may end it with a fenced JSON block holding only `lookups`, in the form above. The server removes the block, runs the lookups and asks for the complete, updated review. The final result holds the last review and, when lookups ran, the first one under "Review before lookups", so nothing found early is lost.
+
 ## Validation
 
 For the first answer, invalid JSON, a missing field, or an unknown severity or focus area gets one repair request listing the problems. If that fails, the review is "not reviewed" and the raw answer is attached. A later answer that is malformed ends the review with the findings from the last good one.

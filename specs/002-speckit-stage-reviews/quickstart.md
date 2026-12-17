@@ -31,9 +31,15 @@ With the PAL gates installed in a project, `/speckit.specify`, `/speckit.plan` a
 
 ## Verify the feature
 
-1. Review the planted-defects spec in `tests/stage_review_fixtures/spec/`: the contradiction, missing error case and unmeasurable criterion appear, and the verdict is NEEDS REVISION.
-2. Review the clean document beside it: no critical or high findings.
+First copy the test projects out of this repository, so the reviewer cannot find the answer key:
+
+```bash
+python scripts/evaluate_stage_reviews.py prepare --out /tmp/stage-review-check
+```
+
+1. Review the spec in `/tmp/stage-review-check/spec-defects/`: the contradiction, missing error case and unmeasurable criterion appear, and the verdict is NEEDS REVISION.
+2. Review the one in `/tmp/stage-review-check/spec-clean/`: no critical or high findings.
 3. Run a code review with a `spec.md` attached: it is still a code review.
 4. Remove the OpenAI key and review again: the report names the fallback reviewer.
-5. Review the plan in `tests/stage_review_fixtures/plan/` without listing any source file: the report shows the false claim about existing code, and the file the reviewer opened to find it.
+5. Review the plan in `/tmp/stage-review-check/plan-defects/` without listing any source file: the report shows the false claim about existing code, and the file the reviewer opened to find it.
 6. Run `./code_quality_checks.sh`.

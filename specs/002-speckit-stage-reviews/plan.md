@@ -19,7 +19,7 @@ This replaces a first plan built on a three-model debate. The evidence for the c
 **Project Type**: MCP server
 **Performance Goals**: Report within 8 minutes in 90% of reviews (SC-006); hard limit 10 minutes. Both are estimates until the first live runs
 **Constraints**: No document text in logs; the server writes nothing to the project; lookups are read-only, inside the project, never secrets or ignored files; existing code reviews unchanged apart from lookups (step 8)
-**Scale/Scope**: One model call, plus up to 6 more to follow hunches. About 32,000 tokens for a typical document set. Each call resends what came before, so a review that uses every lookup could total about 430,000 input tokens. Two small packages, edits to three existing source files
+**Scale/Scope**: One model call, plus up to 6 more to follow hunches. About 32,000 tokens for a typical document set. Each call resends what came before, so a review that uses every lookup could total about 430,000 input tokens. Two small packages, edits to six existing source files
 
 ## Constitution Check
 
@@ -33,7 +33,7 @@ This replaces a first plan built on a three-model debate. The evidence for the c
 | IV | Asymmetric Architecture | PASS | Reviewer only sends text. The server does the lookups: read-only, inside the project, no secrets or ignored files, limited, reported, can be turned off |
 | V | Evaluation From Day One | PASS | Every request is logged. `gpt-6.2-sol` is a provisional default, chosen on published quality for its cost; step 6 compares it with costlier models |
 | VI | Provider Abstraction | PASS | Uses the provider interface, with shared per-provider rate limiters and circuit breakers (research R-010) |
-| VII | Quality Gates | PASS | `./code_quality_checks.sh` before each commit; `./run_integration_tests.sh` and `communication_simulator_test.py --quick` before merge |
+| VII | Quality Gates | PASS | `./code_quality_checks.sh` before each commit, plus `./run_integration_tests.sh` and `communication_simulator_test.py --quick` for commits that change tool behavior |
 
 ## Project Structure
 
@@ -72,9 +72,11 @@ utils/model_family.py                  # NEW: model ID to company
 resilience/registry.py                 # NEW: shared limiters and breakers per provider
 
 tools/codereview.py                  # CHANGED: new parameters, dispatch
-server.py                            # CHANGED: mark automatic model choice; caller instructions
+evaluation/reporter.py               # CHANGED: accept unknown token counts; label groups correctly
+resilience/circuit_breaker.py        # CHANGED: one probe at a time while half open
+server.py                            # CHANGED: mark automatic model choice; always offer compare_models; caller instructions
 config.py, .env.example              # CHANGED: STAGE_REVIEW_MODELS, time and lookup limits
-pyproject.toml                       # CHANGED: package evaluation and resilience
+pyproject.toml                       # CHANGED: package debate, evaluation, resilience, sessions
 docs/tools/codereview.md             # CHANGED
 
 tests/
@@ -103,7 +105,7 @@ Each step ends with passing checks and can be committed alone.
 5. **Second opinion** (US7). Needed before step 6 so it can be measured.
 6. **Evaluation** (US6). Test set, answer key and scoring rules committed first. Then measure SC-001 to SC-006, SC-010 and SC-011. Set the time and lookup limits from what is observed. Pick the default reviewer. If the second opinion fails SC-005, remove its parameter, code and docs before release.
 7. **Gates** (US5). Server instructions, then the personal gate skill. The gate must wait for reviews that Claude Code moves to the background, and follow the decision rules in the tool contract.
-8. **Lookups in code review** (FR-035). A code review by one outside reviewer gets the same lookups. Today its instructions tell a reviewer who needs a file to ask for it and return nothing else, which ends the review. That instruction is replaced and the test that pins the prompt is updated; the rest of the prompt and the output stay as they are.
+8. **Lookups in code review** (FR-035). A code review by one outside reviewer gets the same lookups. Today its instructions tell a reviewer who needs a file to ask for it and return nothing else, which ends the review. That instruction is replaced and the test that pins the prompt is updated; the rest of the prompt stays as it is. When lookups ran, the result also includes the review from before them (research R-011).
 
 The plan gate already uses `analyze` as a stopgap, so plans get an outside review until step 7. That does not satisfy FR-025.
 
@@ -159,7 +161,7 @@ The plan gate already uses `analyze` as a stopgap, so plans get an outside revie
 | Lookups cost too much | Limits on rounds and text; usage logged per request; can be turned off |
 | A wrong finding is accepted | The caller checks each one; missing quotes are flagged |
 | Text in a document tries to steer the reviewer | Documents are marked as data, and the verdict is computed in code |
-| Test set too small to separate close results | Three or more runs, spread reported, close results count as ties. Ties favor the cheaper setup when choosing a default or judging SC-005, and do not satisfy SC-001 |
+| Test set too small to separate close results | Three or more runs, spread reported, close results count as ties. Ties favor the cheaper setup when choosing a default or judging SC-005. A tie satisfies SC-001 only where the general-purpose review found every defect |
 
 **Rollback**: The gate and the server are separate. For the gate, reinstall the previous version from `integrations/`, whose first commit is today's skill unchanged. For the server, revert the feature's commits and restart Claude Code; until then, `review_target: "code"` forces a normal code review. Afterwards, check one code review and one gate.
 

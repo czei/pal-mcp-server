@@ -86,6 +86,7 @@ A path is checked again after links are resolved, each time it is opened.
 | `fallback` | True if the preferred reviewer was unavailable |
 | `findings` | Sorted by severity, then document order |
 | `prior_status` | `resolved`, `not_resolved` or `unclear` per earlier finding |
+| `first_findings` | Unchanged copy of the first usable answer's findings. Used by the evaluation, not shown in the report |
 | `withdrawn` | Dropped findings with reasons |
 | `lookups` | In order; the report lists files opened and refusals |
 | `stopped_early` | Limit, timeout or error partway |

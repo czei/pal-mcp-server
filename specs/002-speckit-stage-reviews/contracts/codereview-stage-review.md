@@ -20,7 +20,7 @@ When the target resolves to `code`, nothing changes except that a single outside
 | `relevant_files` | The document and its reference material, as individual files: folders are refused, not expanded. May be left out if `primary_document` is given, which needs a change to the current step 1 check |
 | `review_validation_type: internal`, `use_assistant_model: false` | No outside review is wanted: returns `NOT REVIEWED` and sends nothing |
 | `focus_on` | Extra focus note |
-| `model` | `auto` uses the configured reviewer; a named model is used as given |
+| `model` | `auto`, or no model, uses the configured reviewer; a named model is used as given |
 | `severity_filter` | Filters the displayed list, never the verdict |
 | `step`, `findings` | Required by the schema; not shown to the reviewer |
 | `step_number`, `total_steps`, `next_step_required` | Ignored: a document review runs on the first call |
@@ -44,7 +44,7 @@ To force a code review of a lone `spec.md`, send `review_target: "code"`.
 1. A model the user named. If it is from the author's family, or its family is unknown, the report says the review is not independent
 2. Otherwise the first available model in `STAGE_REVIEW_MODELS` known to be from another family
 
-A second opinion uses the next available model known to be from a third family. If there is none, the report says so and the single review stands. Both reviewers start from the same files, chosen to fit the smaller of their context windows, and each follows its own hunches.
+A second opinion uses the next available model known to be from a third family. If there is none, the report says so and the single review stands. Both reviewers start from the same files, chosen to fit the smaller of their context windows, and each follows its own hunches. A reviewer may fall back only to a family that neither the author nor the other reviewer uses. Otherwise it fails and the other review stands.
 
 ## Following hunches
 
