@@ -5,22 +5,14 @@ This test module verifies that all tools continue to work correctly with
 normal-sized prompts using real integration testing instead of mocks.
 
 INTEGRATION TESTS:
-These tests are marked with @pytest.mark.integration and make real API calls.
-They use the local-llama model which is FREE and runs locally via Ollama.
-
-Prerequisites:
-- Ollama installed and running locally
-- CUSTOM_API_URL environment variable set to your Ollama endpoint (e.g., http://localhost:11434)
-- local-llama model available through custom provider configuration
-- No API keys required - completely FREE to run unlimited times!
+These tests are marked with @pytest.mark.integration and make real API calls to a low-cost
+cloud model (Gemini Flash). They need GEMINI_API_KEY, and are skipped without it.
 
 Running Tests:
 - All tests (including integration): pytest tests/test_prompt_regression.py
-- Unit tests only: pytest tests/test_prompt_regression.py -m "not integration"
 - Integration tests only: pytest tests/test_prompt_regression.py -m "integration"
 
-Note: Integration tests skip gracefully if CUSTOM_API_URL is not set.
-They are excluded from CI/CD but run by default locally when Ollama is configured.
+They are left out of the unit test run, so that it stays fast and free.
 """
 
 import json
@@ -39,16 +31,14 @@ from tools.thinkdeep import ThinkDeepTool
 
 load_dotenv()
 
-# Check if CUSTOM_API_URL is available for local-llama
-CUSTOM_API_AVAILABLE = os.getenv("CUSTOM_API_URL") is not None
+MODEL = "flash"  # Low-cost model for integration tests
 
 
-def skip_if_no_custom_api():
-    """Helper to skip integration tests if CUSTOM_API_URL is not available."""
-    if not CUSTOM_API_AVAILABLE:
-        pytest.skip(
-            "CUSTOM_API_URL not set. To run integration tests with local-llama, ensure CUSTOM_API_URL is set in .env file (e.g., http://localhost:11434/v1)"
-        )
+def skip_if_no_api_key():
+    """Skip when there is no real key. The unit test setup fills in a dummy one."""
+    key = os.getenv("GEMINI_API_KEY")
+    if not key or key == "dummy-key-for-tests":
+        pytest.skip("GEMINI_API_KEY is not set")
 
 
 class TestPromptIntegration:
@@ -58,14 +48,14 @@ class TestPromptIntegration:
     @pytest.mark.asyncio
     async def test_chat_normal_prompt(self):
         """Test chat tool with normal prompt using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
         result = await tool.execute(
             {
                 "prompt": "Explain Python decorators in one sentence",
-                "model": "local-llama",  # Use available model for integration tests
+                "model": MODEL,
                 "working_directory_absolute_path": tempfile.gettempdir(),
             }
         )
@@ -80,7 +70,7 @@ class TestPromptIntegration:
     @pytest.mark.asyncio
     async def test_chat_with_files(self):
         """Test chat tool with absolute_file_paths parameter using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
@@ -103,7 +93,7 @@ if __name__ == "__main__":
                 {
                     "prompt": "What does this Python code do?",
                     "absolute_file_paths": [temp_file],
-                    "model": "local-llama",
+                    "model": MODEL,
                     "working_directory_absolute_path": tempfile.gettempdir(),
                 }
             )
@@ -122,7 +112,7 @@ if __name__ == "__main__":
     @pytest.mark.asyncio
     async def test_thinkdeep_normal_analysis(self):
         """Test thinkdeep tool with normal analysis using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ThinkDeepTool()
 
@@ -135,7 +125,7 @@ if __name__ == "__main__":
                 "findings": "Building a high-traffic API - considering scalability and reliability",
                 "problem_context": "Building a high-traffic API",
                 "focus_areas": ["scalability", "reliability"],
-                "model": "local-llama",
+                "model": MODEL,
             }
         )
 
@@ -143,13 +133,18 @@ if __name__ == "__main__":
         output = json.loads(result[0].text)
         # ThinkDeep workflow tool should process the analysis
         assert "status" in output
-        assert output["status"] in ["calling_expert_analysis", "analysis_complete", "pause_for_investigation"]
+        assert output["status"] in [
+            "calling_expert_analysis",
+            "analysis_complete",
+            "pause_for_investigation",
+            "files_required_to_continue",  # The model may ask to see more first
+        ]
 
     @pytest.mark.integration
     @pytest.mark.asyncio
     async def test_codereview_normal_review(self):
         """Test codereview tool with workflow inputs using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = CodeReviewTool()
 
@@ -181,7 +176,7 @@ def main():
                     "relevant_files": [temp_file],
                     "review_type": "security",
                     "focus_on": "Look for SQL injection vulnerabilities",
-                    "model": "local-llama",
+                    "model": MODEL,
                 }
             )
 
@@ -235,7 +230,7 @@ def main():
     @pytest.mark.asyncio
     async def test_analyze_normal_question(self):
         """Test analyze tool with normal question using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = AnalyzeTool()
 
@@ -276,7 +271,7 @@ class UserController:
                     "findings": "Initial architectural analysis",
                     "relevant_files": [temp_file],
                     "analysis_type": "architecture",
-                    "model": "local-llama",
+                    "model": MODEL,
                 }
             )
 
@@ -284,7 +279,11 @@ class UserController:
             output = json.loads(result[0].text)
             assert "status" in output
             # Workflow analyze tool should process the analysis
-            assert output["status"] in ["calling_expert_analysis", "pause_for_investigation"]
+            assert output["status"] in [
+                "calling_expert_analysis",
+                "pause_for_investigation",
+                "files_required_to_continue",
+            ]
         finally:
             # Clean up temp file
             os.unlink(temp_file)
@@ -293,7 +292,7 @@ class UserController:
     @pytest.mark.asyncio
     async def test_empty_optional_fields(self):
         """Test tools work with empty optional fields using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
@@ -301,7 +300,7 @@ class UserController:
         result = await tool.execute(
             {
                 "prompt": "Hello",
-                "model": "local-llama",
+                "model": MODEL,
                 "working_directory_absolute_path": tempfile.gettempdir(),
             }
         )
@@ -315,7 +314,7 @@ class UserController:
     @pytest.mark.asyncio
     async def test_thinking_modes_work(self):
         """Test that thinking modes are properly passed through using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
@@ -324,7 +323,7 @@ class UserController:
                 "prompt": "Explain quantum computing briefly",
                 "thinking_mode": "low",
                 "temperature": 0.8,
-                "model": "local-llama",
+                "model": MODEL,
                 "working_directory_absolute_path": tempfile.gettempdir(),
             }
         )
@@ -340,7 +339,7 @@ class UserController:
     @pytest.mark.asyncio
     async def test_special_characters_in_prompts(self):
         """Test prompts with special characters work correctly using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
@@ -350,7 +349,7 @@ class UserController:
         result = await tool.execute(
             {
                 "prompt": special_prompt,
-                "model": "local-llama",
+                "model": MODEL,
                 "working_directory_absolute_path": tempfile.gettempdir(),
             }
         )
@@ -366,7 +365,7 @@ class UserController:
     @pytest.mark.asyncio
     async def test_mixed_file_paths(self):
         """Test handling of various file path formats using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = AnalyzeTool()
 
@@ -391,7 +390,7 @@ class UserController:
                     "next_step_required": False,
                     "findings": "Initial file analysis",
                     "relevant_files": temp_files,
-                    "model": "local-llama",
+                    "model": MODEL,
                 }
             )
 
@@ -414,7 +413,7 @@ class UserController:
     @pytest.mark.asyncio
     async def test_unicode_content(self):
         """Test handling of unicode content in prompts using real API."""
-        skip_if_no_custom_api()
+        skip_if_no_api_key()
 
         tool = ChatTool()
 
@@ -422,7 +421,7 @@ class UserController:
         result = await tool.execute(
             {
                 "prompt": unicode_prompt,
-                "model": "local-llama",
+                "model": MODEL,
                 "working_directory_absolute_path": tempfile.gettempdir(),
             }
         )
