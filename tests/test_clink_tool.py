@@ -4,6 +4,7 @@ import pytest
 
 from clink import get_registry
 from clink.agents import AgentOutput
+from clink.constants import CONFIG_DIR
 from clink.parsers.base import ParsedCLIResponse
 from tools.clink import MAX_RESPONSE_CHARS, CLinkTool
 
@@ -63,10 +64,50 @@ def test_registry_lists_roles():
     # Verify codex uses --enable web_search_request (not --search which is unsupported by exec)
     assert codex_client.config_args == [
         "--json",
-        "--dangerously-bypass-approvals-and-sandbox",
+        "--sandbox",
+        "read-only",
+        "--ignore-user-config",
+        "--ignore-rules",
         "--enable",
         "web_search_request",
     ]
+
+
+def test_shipped_cli_presets_are_read_only():
+    """Outside models must not edit files or run commands (constitution, Principle IV)."""
+    presets = {}
+    for path in CONFIG_DIR.glob("*.json"):
+        preset = json.loads(path.read_text(encoding="utf-8"))
+        role_args = [arg for role in preset["roles"].values() for arg in role["role_args"]]
+        presets[preset["name"]] = preset["additional_args"] + role_args
+
+    assert set(presets) == {"codex", "gemini", "claude"}
+
+    unsafe = {
+        "--yolo",
+        "-y",
+        "yolo",
+        "auto_edit",
+        "acceptEdits",
+        "bypassPermissions",
+        "--dangerously-skip-permissions",
+        "--dangerously-bypass-approvals-and-sandbox",
+        "danger-full-access",
+        "workspace-write",
+        "--full-auto",
+    }
+    for name, args in presets.items():
+        assert not unsafe.intersection(args), name
+
+    def value_of(name, flag):
+        return presets[name][presets[name].index(flag) + 1]
+
+    assert value_of("codex", "--sandbox") == "read-only"
+    # MCP servers and allow rules in the user's Codex config run outside the sandbox
+    assert {"--ignore-user-config", "--ignore-rules"}.issubset(presets["codex"])
+    assert value_of("gemini", "--approval-mode") == "plan"
+    assert value_of("claude", "--tools") == "Read,Grep,Glob"
+    assert "--strict-mcp-config" in presets["claude"]
 
 
 @pytest.mark.asyncio

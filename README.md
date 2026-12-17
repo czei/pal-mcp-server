@@ -29,7 +29,7 @@ The new **[`clink`](docs/tools/clink.md)** (CLI + Link) tool connects external A
 - **CLI Subagents** - Launch isolated CLI instances from _within_ your current CLI! Claude Code can spawn Codex subagents, Codex can spawn Gemini CLI subagents, etc. Offload heavy tasks (code reviews, bug hunting) to fresh contexts while your main session's context window remains unpolluted. Each subagent returns only final results.
 - **Context Isolation** - Run separate investigations without polluting your primary workspace
 - **Role Specialization** - Spawn `planner`, `codereviewer`, or custom role agents with specialized system prompts
-- **Full CLI Capabilities** - Web search, file inspection, MCP tool access, latest documentation lookups
+- **Read-only by default** - Subagents can search and read your files, but not edit them
 - **Seamless Continuity** - Sub-CLIs participate as first-class members with full conversation context between tools
 
 ```bash
@@ -37,10 +37,10 @@ The new **[`clink`](docs/tools/clink.md)** (CLI + Link) tool connects external A
 clink with codex codereviewer to audit auth module for security issues
 # Subagent reviews in isolation, returns final report without cluttering your context as codex reads each file and walks the directory structure
 
-# Consensus from different AI models → Implementation handoff with full context preservation between tools
+# Consensus from different AI models → Planning handoff with full context preservation between tools
 Use consensus with gpt-5 and gemini-pro to decide: dark mode or offline support next
-Continue with clink gemini - implement the recommended feature
-# Gemini receives full debate context and starts coding immediately
+Continue with clink gemini - plan the recommended feature
+# Gemini receives full debate context and starts planning immediately
 ```
 
 👉 **[Learn more about clink](docs/tools/clink.md)**

@@ -4,7 +4,7 @@
 
 The `clink` tool transforms your CLI into a multi-agent orchestrator. Launch isolated Codex instances from _within_ Codex, delegate to Gemini's 1M context, or run specialized Claude agents—all while preserving conversation continuity. Instead of context-switching or token bloat, spawn fresh subagents that handle complex tasks in isolation and return only the results you need.
 
-> **CAUTION**: Clink launches real CLI agents with relaxed permission flags (Gemini ships with `--yolo`, Codex with `--dangerously-bypass-approvals-and-sandbox`, Claude with `--permission-mode acceptEdits`) so they can edit files and run tools autonomously via MCP. If that’s more access than you want, remove those flags—the CLI can still open/read files and report findings, it just won’t auto-apply edits. You can also tighten role prompts or system prompts with stop-words/guardrails, or disable clink entirely. Otherwise, keep the shipped presets confined to workspaces you fully trust.
+> **Read-only by default**: Clink starts each CLI so that it can read and search files but not edit them. See [Configuration](#configuration) for the exact flags and how to allow edits. Read-only does not hide secrets: a CLI can still read any file your account can, including `.env`, and send it to its provider.
 
 ## Why Use Clink (CLI + Link)?
 
@@ -35,16 +35,16 @@ The subagent:
 
 **With clink**: `"clink with gemini to map dependencies across this 500-file monorepo"` – Gemini processes, returns insights, conversation flows seamlessly.
 
-**Scenario 2**: Use [`consensus`](consensus.md) to debate features with multiple models, then hand off to Gemini for implementation.
+**Scenario 2**: Use [`consensus`](consensus.md) to debate features with multiple models, then hand off to Gemini for a detailed plan.
 
 ```
 "Use consensus with pro and gpt5 to decide whether to add dark mode or offline support next"
 [consensus runs, models deliberate, recommendation emerges]
 
-Use continuation with clink - implement the recommended feature
+Use continuation with clink - plan the recommended feature
 ```
 
-Gemini receives the full conversation context from `consensus` including the consensus prompt + replies, understands the chosen feature, technical constraints discussed, and can start implementation immediately. No re-explaining, no context loss - true conversation continuity across tools and models.
+Gemini receives the full conversation context from `consensus` including the consensus prompt + replies, understands the chosen feature, technical constraints discussed, and can start planning immediately. No re-explaining, no context loss - true conversation continuity across tools and models.
 
 ## Key Features
 
@@ -138,15 +138,15 @@ then codereview to verify the implementation"
 
 Clink configurations live in `conf/cli_clients/`. We ship presets for the supported CLIs:
 
-- `gemini.json` – runs `gemini --telemetry false --yolo -o json`
-- `claude.json` – runs `claude --print --output-format json --permission-mode acceptEdits --model sonnet`
-- `codex.json` – runs `codex exec --json --dangerously-bypass-approvals-and-sandbox`
-
-> **CAUTION**: These flags intentionally bypass each CLI's safety prompts so they can edit files or launch tools autonomously via MCP. Only enable them in trusted sandboxes and tailor role prompts or CLI configs if you need more guardrails.
+- `gemini.json` – runs `gemini -o json --approval-mode plan`. Plan mode refuses edits and shell commands
+- `claude.json` – runs `claude --print --output-format json --permission-mode dontAsk --tools Read,Grep,Glob --strict-mcp-config --model sonnet`. Only the three reading tools exist, and no MCP servers are loaded
+- `codex.json` – runs `codex exec --json --sandbox read-only --ignore-user-config --ignore-rules --enable web_search_request`. The sandbox blocks writes. Your own Codex config and rules are skipped because MCP servers and pre-approved commands run outside the sandbox. That also skips the model set there, so Codex uses its default; add `"-m", "<model>"` to choose one
 
 Each preset points to role-specific prompts in `systemprompts/clink/`. Duplicate those files to add more roles or adjust CLI flags.
 
-> **Why `--yolo` for Gemini?** The Gemini CLI currently requires automatic approvals to execute its own tools (for example `run_shell_command`). Without the flag it errors with `Tool "run_shell_command" not found in registry`. See [issue #5382](https://github.com/google-gemini/gemini-cli/issues/5382) for more details.
+**Gemini and trusted folders**: Gemini refuses to run in a folder it does not trust. Run `gemini` there once and accept the prompt.
+
+**Allowing edits**: Copy a preset to `~/.pal/cli_clients/` and change its `additional_args`. Files there replace the shipped preset of the same name. Do this only for workspaces you trust.
 
 **Adding new CLIs**: Drop a JSON config into `conf/cli_clients/`, create role prompts in `systemprompts/clink/`, and register a parser/agent if the CLI outputs a new format.
 

@@ -440,9 +440,8 @@ class CLinkTool(SimpleTool):
 
     def _agent_capabilities_guidance(self) -> str:
         return (
-            "You are operating through the Gemini CLI agent. You have access to your full suite of "
-            "CLI capabilities—including launching web searches, reading files, and using any other "
-            "available tools. Gather current information yourself and deliver the final answer without "
+            "You are operating through the Gemini CLI agent. You can read and search files "
+            "and use any other tools available to you, but you cannot edit files. Gather current information yourself and deliver the final answer without "
             "asking the PAL MCP host to perform searches or file reads."
         )
 

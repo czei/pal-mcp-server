@@ -3,7 +3,10 @@
   "command": "claude",
   "additional_args": [
     "--permission-mode",
-    "acceptEdits",
+    "dontAsk",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
     "--model",
     "sonnet"
   ],
