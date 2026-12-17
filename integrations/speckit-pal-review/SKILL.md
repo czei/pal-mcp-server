@@ -1,6 +1,6 @@
 ---
 name: speckit-pal-review
-description: Run a PAL review by one outside model at a spec-kit lifecycle gate (after spec / plan / tasks / implement). Invoked automatically as a spec-kit after_* hook; reviews the artifact just produced, fixes the obvious findings itself, and stops only for true judgement calls.
+description: Review the document or code a spec-kit command just produced (spec, plan, tasks or implementation) with one outside model through PAL, then fix the clear flaws and ask about true judgement calls. Invoked automatically by spec-kit after_* hooks.
 argument-hint: "(invoked as a spec-kit after_* hook — no manual arguments needed)"
 user-invocable: true
 disable-model-invocation: false
@@ -8,112 +8,138 @@ disable-model-invocation: false
 
 # PAL Review Gate
 
-You were invoked as a spec-kit lifecycle hook to run a **PAL** (mcp__pal__*) review of
-the artifact the preceding spec-kit command just produced. PAL is this project's required
-review delegate — **do NOT use octo or any other reviewer here.**
+A spec-kit hook invoked you to have the preceding command's output reviewed by an outside
+model. PAL (`mcp__pal__codereview`) is the required reviewer here.
 
-This is a **review-and-fix gate**: run the review, fix the obvious problems yourself, and
-involve the user only when a finding is a true judgement call (Step 4). Never fix silently:
-everything you changed is listed in the report (Step 5).
+This is a **review-and-fix gate**: run the review, fix the clear flaws yourself, and involve
+the user only for a true judgement call. Everything you change appears in the report.
 
-## Step 1 — Determine the stage (which event fired)
+## Step 1 — Stage and feature directory
 
-Read the event name from the hook context that invoked you. Spec-kit passes it in the
-invocation (e.g. "invoked as an `after_plan` hook"). Map it:
+| Event             | Under review                                | `review_target` |
+|-------------------|---------------------------------------------|-----------------|
+| `after_specify`   | `spec.md`                                   | `spec`  |
+| `after_plan`      | `plan.md`                                   | `plan`  |
+| `after_tasks`     | `tasks.md`                                  | `tasks` |
+| `after_implement` | the implementation diff                     | see "Reviewing an implementation" |
 
-| Event             | Artifact to review                         | PAL tool |
-|-------------------|--------------------------------------------|----------|
-| `after_specify`   | the feature's `spec.md`                     | `mcp__pal__analyze` |
-| `after_plan`      | the feature's `plan.md`                     | `mcp__pal__analyze` |
-| `after_tasks`     | the feature's `tasks.md`                    | `mcp__pal__analyze` |
-| `after_implement` | the working-tree diff of the implementation | `mcp__pal__codereview` |
+The event is named in your invocation. If it is not, take the most recently modified of the
+three documents, or `after_implement` if there is also a large code diff.
 
-If the event name is not explicit in your invocation, infer it from the **most recently
-modified** of `spec.md` / `plan.md` / `tasks.md` in the active feature directory. If a
-`tasks.md` and a large code diff both changed, prefer `after_implement`.
+Get `FEATURE_DIR` from `.specify/scripts/bash/check-prerequisites.sh --json --paths-only`, run
+from the repo root. Keep `--paths-only`: without it the script fails until a plan exists. If it
+fails anyway, use the `specs/` directory matching the current git branch.
 
-## Step 2 — Locate the feature directory
+## Step 2 — Review the document
 
-Run `.specify/scripts/bash/check-prerequisites.sh --json` from the repo root and parse
-`FEATURE_DIR` (and `AVAILABLE_DOCS`). If that script is unavailable, fall back to the
-`specs/<feature>` directory matching the current git branch, or the highest-numbered
-directory under `specs/`.
+Call `mcp__pal__codereview` once:
 
-## Step 3 — Run the matching PAL tool
+- `review_target` from the table, and `primary_document`: the document's absolute path
+- `relevant_files`: the absolute path of every one of these that exists, as files, not folders
+  - spec: `.specify/memory/constitution.md`, and `feature-request.md` in `FEATURE_DIR`
+  - plan: `spec.md`, the constitution, `research.md`, `data-model.md`, `quickstart.md`, each file in `contracts/`
+  - tasks: `spec.md`, `plan.md`, the constitution, `research.md`, `data-model.md`, `quickstart.md`, each file in `contracts/`
+- `model`: `"auto"`, which picks a strong reviewer from another company
+- `step`: `"Review the <stage>"`, `step_number`: 1, `total_steps`: 1, `next_step_required`: false, `findings`: `"n/a"`
 
-Pick the model the way the PAL server instructs: if you don't already know a good model,
-call `mcp__pal__listmodels` first and choose one; otherwise let PAL default.
+The reviewer opens other project files itself when it needs them.
 
-- **spec → `mcp__pal__analyze` on `spec.md`** (single model). Focus: completeness,
-  ambiguity, untestable or missing acceptance criteria, missing non-functional
-  requirements, unhandled edge cases, scope creep vs the stated goal.
-- **plan → `mcp__pal__analyze` on `plan.md`** (single model, from a different company than the
-  one that wrote the plan; `mcp__pal__planner` consults no outside model). Include `spec.md`,
-  the constitution and the source files the plan relies on in `relevant_files`. Focus: architectural
-  soundness, risk, sequencing/dependency sanity, alignment with
-  `.specify/memory/constitution.md`, and anything the plan assumes but doesn't justify.
-- **tasks → `mcp__pal__analyze` on `tasks.md`** (single model). Focus: task coverage vs
-  the plan (nothing in the plan left untasked), dependency ordering, TDD ordering, and
-  whether `[P]`-marked groups are genuinely parallel-safe (no shared-file or shared-state
-  collisions).
-- **implement → `mcp__pal__codereview`, quick**: a single model (no `debate_mode`),
-  `review_type='quick'`, on the implementation diff. Get the diff with `git diff` (and
-  `git diff --staged`) for the changes made during `/implement`. Focus: correctness,
-  regressions, security, serialization safety, and integration wiring (does every new call
-  actually connect). At a major stopping point (a user story or the whole feature
-  finished) run a full review instead: still a single model from a different company than the
-  one that wrote the code, with `review_type='full'`, over everything since the last full
-  review. Use several models (`debate_mode=true`) only when the user asks for that.
+**If `codereview` has no `review_target` parameter**, the running PAL server predates document
+reviews and would treat the document as code. Skip the call. The outcome is NOT REVIEWED; tell
+the user to update PAL and restart Claude Code.
 
-Pass the artifact path/content plus a stage-appropriate focus prompt drawn from the lists
-above.
+**The review takes 2 to 10 minutes**, so Claude Code may move it to the background. Wait for its
+result, and leave the document and its reference files as they are until it arrives. The step is
+done when you have read a report that starts with a verdict. If the call fails, or never returns
+one, the outcome is NOT REVIEWED.
 
-## Step 4 — Triage and fix
+## Step 3 — Read the outcome
 
-Check each finding against the artifact or code before acting on it; reviewers are
-sometimes wrong. Then sort every finding into one of three groups.
+Compare `shasum -a 256` of the document and each reference with the hashes in the report's
+**Review record**. Reference names there are relative to the project.
 
-**Fix now (obvious).** The finding is verified, there is one sensible remedy, and the remedy
-stays inside what the spec, plan and constitution already say. Typical cases: bugs, missing
-bounds or error handling, races, hangs, resource leaks, security holes, missing tests,
-contradictions between artifacts, gaps where the intended answer is already written down
-elsewhere. Fix these without asking, blockers first, then should-fix, then nits that are
-cheap. For code, add or update a test for each fix and re-run the project's full checks
-(tests, linter, formatter) until they pass.
+| Outcome | What to do |
+|---------|------------|
+| **NOT REVIEWED** | Stop: give the reason, and let the user decide whether to continue |
+| Any verdict marked **not independent** | Triage the flaws, then stop as for NOT REVIEWED |
+| A hash differs | The current version has not been reviewed. Triage the flaws, say which file changed, then stop as for NOT REVIEWED |
+| **NEEDS REVISION** | Triage. Go on once every critical and high flaw is fixed or rejected |
+| **READY** | Triage any lesser flaws. Go on |
 
-**Reject.** The finding is wrong, does not apply to this project, or is out of the stated
-scope. Do not act on it; record the reason in one line.
+Only the last two let the next stage start, and only READY may be called a pass.
 
-**Judgement call (stop and ask).** Only these go to the user:
+## Step 4 — Triage
 
-- the fix would change what the product does, its scope, or a requirement or success
-  criterion;
-- there are two or more reasonable remedies with materially different trade-offs and
-  nothing already written chooses between them;
-- the fix would add or swap a dependency, change the architecture, or amend the
-  constitution;
-- the fix would weaken a safety rule, or is destructive or hard to reverse;
-- you cannot tell whether the finding is real without information only the user has;
-- the fix is large enough that it would displace the work the user asked for.
+Check each flaw against the documents and the code before acting on it: reviewers are sometimes
+wrong. Do the same with each entry under **Doubts to check**; one that turns out to be real is a
+flaw like any other. Then put every flaw, of any severity, in one of three groups.
 
-When in doubt between "fix now" and "judgement call", prefer fixing if the change is small
-and easily reverted, and say so in the report.
+**Fix now.** It is real, there is one sensible remedy, and the remedy stays inside what the spec,
+plan and constitution already say: contradictions between documents, a requirement with no task,
+wrong order, false claims about the code, gaps whose answer is already written down elsewhere.
+Take critical and high first. When a fix changes something other files repeat, change it there too.
 
-A judgement call does not hold up the rest: apply every obvious fix first, then ask all the
-open questions together, in plain text, each with your recommendation.
+**Reject.** It is wrong, does not apply to this project, or is out of scope. Keep the reason, in
+one line.
 
-Fixing does not include committing. Commit only if the user has asked for that.
+**Judgement call.** The user decides when:
 
-One review pass per stage. Do not re-review the fixes unless the user asks; the project's
-tests and linter are the check on them. Report anything still open.
+- the remedy begins with "Owner decision:", unless the documents already settle it
+- the fix would change what the product does, its scope, or a requirement or success criterion
+- several reasonable remedies differ in ways that matter, and nothing written chooses between them
+- the fix would add or swap a dependency, change the architecture, or amend the constitution
+- the fix would weaken a safety rule, or is destructive or hard to reverse
+- only the user can tell whether the flaw is real
+- the fix is large enough to displace the work the user asked for
 
-## Step 5 — Report
+Between "fix now" and "judgement call", fix it if the change is small and easily reverted, and
+say so. Apply every fix before asking, then ask all the open questions together in plain text,
+each with your recommendation.
 
-Lead with the outcome, then list:
+**Suggestions** are not flaws. Leave them alone, unless one is plainly worth a small edit. They
+need no reason and no question.
 
-- **FIXED** — each finding you fixed, one line on what changed, and the check results.
-- **REJECTED** — each finding you did not act on, with the reason.
-- **NEEDS YOUR DECISION** — the judgement calls, each with the options and your
-  recommendation. Omit the heading if there are none.
+One review per stage. Another review always finds something new, so run one only if the user asks,
+passing the earlier flaws as `prior_findings`. Commit only if the user has asked for that.
+
+## Step 5 — Save the record
+
+Write `FEATURE_DIR/reviews/<date>-<stage>.md`, adding `-2`, `-3` and so on if it exists:
+
+- the verdict and the reviewer
+- one line per flaw: its ID, severity, the problem, and fixed, rejected (why) or waiting for the user
+- the **Review record** JSON block, copied unchanged
+
+With no Review record in the report, skip this step.
+
+## Step 6 — Report
+
+Lead with the outcome, and the checks that limit it: anything under **Checks not performed**, and
+a review that **stopped early**. Then:
+
+- **FIXED** — one line each on what changed
+- **REJECTED** — each with its reason
+- **NEEDS YOUR DECISION** — each with its options and your recommendation
+
+Every flaw in the review appears under exactly one of these; leave out an empty heading. Mention
+suggestions only by number, or name the ones you took. If you changed the document, say that the
+fixed version has not been reviewed again.
 
 End with one line: proceed to the next stage, or waiting on the decisions above.
+
+## Reviewing an implementation
+
+For `after_implement`, call `mcp__pal__codereview` with `review_target: "code"`, leaving it out
+if the parameter does not exist, on the files changed (`git diff` and `git diff --staged`).
+
+- One model, no `debate_mode`, from a different company than the one that wrote the code. Use
+  several models only when the user asks.
+- `review_type: "quick"` normally. When a user story or the whole feature is finished, use
+  `"full"`, over everything since the last full review.
+- Focus: correctness, regressions, security, serialization safety, and integration wiring (does
+  every new call actually connect).
+
+Triage as in Step 4. There, "fix now" also covers bugs, missing bounds or error handling, races,
+hangs, resource leaks, security holes and missing tests. Add or update a test for each fix, and
+re-run the project's full checks (tests, linter, formatter) until they pass. Then report as in
+Step 6, with the check results.

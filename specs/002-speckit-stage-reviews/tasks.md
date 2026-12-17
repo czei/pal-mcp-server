@@ -191,13 +191,15 @@
 
 **Goal**: Finishing a specification, plan or task list triggers its review.
 
+**Order changed (2026-12-17)**: The user chose to go ahead without the comparison in Phase 8, after T074 showed that the loop works. The defaults are therefore still estimates.
+
 **Independent Test**: Complete each stage in a project with the gates on. The matching review runs each time without being asked for.
 
-- [ ] T060 [US5] Copy `~/.claude/skills/speckit-pal-review/SKILL.md` unchanged to `integrations/speckit-pal-review/SKILL.md` and commit it alone, so there is a version to roll back to
-- [ ] T061 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; leave suggestions alone unless one is plainly worth taking; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T058, T060)
-- [ ] T062 [US5] Update the caller instructions in `server.py`: for Spec Kit documents use `codereview`, always name the target, and do not use `planner` as a review (depends on T058)
-- [ ] T063 [US5] With the user's approval, install the new skill to `~/.claude/skills/speckit-pal-review/SKILL.md` and restart Claude Code (depends on T061, T062)
-- [ ] T064 [US5] In a throwaway Spec Kit project, run all three stages, then each gate case: a blocking finding, a rejected finding, NOT REVIEWED, a document or reference changed during review, a missing reference, READY from a reviewer that is not independent, blocking findings fixed after the review, and a review that moves to the background. The gate must never present an unreviewed version as passed. Record the results in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T063)
+- [X] T060 [US5] Copy `~/.claude/skills/speckit-pal-review/SKILL.md` unchanged to `integrations/speckit-pal-review/SKILL.md` and commit it alone, so there is a version to roll back to
+- [X] T061 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; leave suggestions alone unless one is plainly worth taking; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T060)
+- [X] T062 [US5] Update the caller instructions in `server.py`: for Spec Kit documents use `codereview`, always name the target, and do not use `planner` as a review
+- [X] T063 [US5] With the user's approval, install the new skill to `~/.claude/skills/speckit-pal-review/SKILL.md` and restart Claude Code (depends on T061, T062)
+- [X] T064 [US5] In a throwaway Spec Kit project, run all three stages, then each gate case: a blocking finding, a rejected finding, NOT REVIEWED, a document or reference changed during review, a missing reference, READY from a reviewer that is not independent, blocking findings fixed after the review, and a review that moves to the background. The gate must never present an unreviewed version as passed. Record the results in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T063)
 
 ---
 
@@ -231,7 +233,7 @@ Setup → Foundational → US1 → US4 → US2 → US3 → Re-reviews → US6 �
 - **US1** is needed by every later phase: it builds the review the others extend.
 - **US2 and US3** add to the same two files, so do them in order.
 - **US4** comes before US2 because checking a plan's claims about code depends on it.
-- **US6** needs everything it measures. **US5** needs its results.
+- **US6** needs everything it measures. Its paid comparison is on hold, and **US5** went ahead without it.
 - **Phase 10** comes last, as in the plan. It changes ordinary code reviews, and it edits `tools/codereview.py`, which Phase 7 also changes.
 
 **Tasks that need the user**: T051 (confirm the test set), T055 (approve the cost), T056 (score findings), T057 to T059 (decisions and timing), T063 (install the skill).
@@ -271,7 +273,7 @@ Polish:              T068 T069
 
 1. **MVP**: Phases 1 to 3. Specification reviews work on request, and T029 tries them on a real document.
 2. **Full reviews**: Phases 4 to 7. All three stages, following hunches and re-reviews.
-3. **Evidence**: Phase 8. This is the decision point. If SC-001 fails, stop here and decide with the user.
+3. **Evidence**: Phase 8. The paid comparison is on hold; T074 took its place as the check before the gates.
 4. **Rollout**: Phases 10 to 12.
 
 Commit at each checkpoint.

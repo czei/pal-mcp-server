@@ -8,6 +8,8 @@ constants used throughout the application.
 Configuration values can be overridden by environment variables where appropriate.
 """
 
+from pathlib import Path
+
 from utils.env import get_env
 
 # Version and metadata
@@ -226,7 +228,9 @@ SESSION_MAX_RECENT_EXCHANGES = int(get_env("SESSION_MAX_RECENT_EXCHANGES", "3") 
 # =============================================================================
 
 # Directory for JSONL evaluation logs
-EVALUATION_LOG_DIR = get_env("EVALUATION_LOG_DIR", "./logs") or "./logs"
+# A relative path starts from the server's folder. The working folder is the project the user has open, which should
+# not collect our logs
+EVALUATION_LOG_DIR = str(Path(__file__).resolve().parent / (get_env("EVALUATION_LOG_DIR") or "logs"))
 
 # Log retention in days
 EVALUATION_RETENTION_DAYS = int(get_env("EVALUATION_RETENTION_DAYS", "30") or "30")

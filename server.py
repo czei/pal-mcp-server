@@ -1487,6 +1487,71 @@ async def handle_get_prompt(name: str, arguments: dict[str, Any] = None) -> GetP
     )
 
 
+DOCUMENT_REVIEW_INSTRUCTIONS = (
+    "\n\nREVIEWING SPEC KIT DOCUMENTS (spec.md, plan.md, tasks.md): use `codereview`, and always send `review_target` "
+    "(spec, plan or tasks) and `primary_document`, with the documents it builds on in `relevant_files`. Send model "
+    "'auto' unless the user names one. Do not use `planner` as a review: it writes plans and consults no outside "
+    "model. Check each flaw in the report against the document, then fix it or say why not. Suggestions can be ignored."
+)
+
+
+def build_client_instructions(auto_mode: bool, debate_enabled: bool) -> str:
+    """What the client is told when it connects."""
+    if auto_mode:
+        instructions = (
+            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
+            "When no model is mentioned, first use the `listmodels` tool from PAL to obtain available models to choose the best one from."
+        )
+    else:
+        instructions = (
+            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
+            f"When no model is mentioned, default to '{DEFAULT_MODEL}'."
+        )
+
+    instructions += DOCUMENT_REVIEW_INSTRUCTIONS
+
+    if debate_enabled:
+        instructions += (
+            "\n\nThis server supports multi-model debate on ALL tools (debug, codereview, planner, "
+            "chat, analyze, secaudit, etc.). When the user wants multiple AI perspectives, "
+            "set debate_mode=true on the tool call. This sends the same prompt to 3 different LLMs "
+            "in parallel, then has them critique each other, then synthesizes the result.\n\n"
+            "PRESET SELECTION RULES:\n"
+            "- Code review: one outside reviewer, no debate_mode. Name a strong model from a different company "
+            "than the model that wrote the code. Check each finding against the code before acting on it.\n"
+            "- User says 'debate', 'adversarial', 'critique each other' → debate_preset='debate' (adds round-2 "
+            "critiques, ~7 model calls, most expensive)\n"
+            "- User says 'consensus' or 'get consensus' → chat with debate_mode=true, debate_preset='debate'\n"
+            "- User says 'ensemble' or 'pick the best' → debate_preset='ensemble' (judge selects one instead of "
+            "synthesis)\n"
+            "- User says 'multi-model', 'get multiple opinions', 'quick multi-model' → debate_preset='quick'\n"
+            "- User says 'deep research', 'full debate with context' → debate_preset='full'\n\n"
+            "DEFAULT BEHAVIOR for every tool, including codereview: "
+            "use single-model (no debate_mode) unless the user explicitly asks for multi-model. Debate costs 3-7x "
+            "a single call, so don't enable it silently.\n\n"
+            "PRESETS (use debate_preset parameter):\n"
+            "- 'ensemble'/'pick_best': 3 models answer, best one selected (Config B — fast)\n"
+            "- 'debate'/'adversarial': 2-round adversarial debate (Config C)\n"
+            "- 'full'/'research': debate + models request additional context between rounds (Config D)\n"
+            "- 'quick'/'parallel': 3 models answer in parallel, synthesized, no critique (fastest multi-model)\n\n"
+            "EXAMPLES:\n"
+            "- 'review this code' / 'code review of X' → codereview with one named outside model, no debate_mode\n"
+            "- 'multi-model code review' → codereview with debate_mode=true, debate_preset='quick'\n"
+            "- 'debate this code review' / 'adversarial code review' → codereview with debate_mode=true, "
+            "debate_preset='debate' (adds round-2 critiques)\n"
+            "- 'ensemble code review' → codereview with debate_mode=true, debate_preset='ensemble'\n"
+            "- 'plan the implementation' → planner (single model, no debate)\n"
+            "- 'plan this with several models' → planner with debate_mode=true, debate_preset='quick'\n"
+            "- 'debug this issue' → debug (single model, no debate)\n"
+            "- 'get consensus on X' → chat with debate_mode=true, debate_preset='debate'\n"
+            "- 'quick multi-model opinion on X' → chat with debate_mode=true, debate_preset='quick'\n\n"
+            "CRITICAL: When debate_mode=true, ALWAYS include it in the tool call parameters. "
+            "Never silently drop it."
+        )
+
+    return instructions
+
+
 async def main():
     """
     Main entry point for the MCP server.
@@ -1552,60 +1617,6 @@ async def main():
     logger.info(f"Available tools: {list(TOOLS.keys())}")
     logger.info("Server ready - waiting for tool requests...")
 
-    # Prepare dynamic instructions for the MCP client based on model mode
-    if IS_AUTO_MODE:
-        handshake_instructions = (
-            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
-            "When no model is mentioned, first use the `listmodels` tool from PAL to obtain available models to choose the best one from."
-        )
-    else:
-        handshake_instructions = (
-            "When the user names a specific model (e.g. 'use chat with gpt5'), send that exact model in the tool call. "
-            f"When no model is mentioned, default to '{DEFAULT_MODEL}'."
-        )
-
-    # Add debate mode instructions if feature enabled
-    from config import DEBATE_FEATURE_ENABLED as _debate_on
-
-    if _debate_on:
-        handshake_instructions += (
-            "\n\nThis server supports multi-model debate on ALL tools (debug, codereview, planner, "
-            "chat, analyze, secaudit, etc.). When the user wants multiple AI perspectives, "
-            "set debate_mode=true on the tool call. This sends the same prompt to 3 different LLMs "
-            "in parallel, then has them critique each other, then synthesizes the result.\n\n"
-            "PRESET SELECTION RULES:\n"
-            "- Code review: one outside reviewer, no debate_mode. Name a strong model from a different company "
-            "than the model that wrote the code. Check each finding against the code before acting on it.\n"
-            "- User says 'debate', 'adversarial', 'critique each other' → debate_preset='debate' (adds round-2 "
-            "critiques, ~7 model calls, most expensive)\n"
-            "- User says 'consensus' or 'get consensus' → chat with debate_mode=true, debate_preset='debate'\n"
-            "- User says 'ensemble' or 'pick the best' → debate_preset='ensemble' (judge selects one instead of "
-            "synthesis)\n"
-            "- User says 'multi-model', 'get multiple opinions', 'quick multi-model' → debate_preset='quick'\n"
-            "- User says 'deep research', 'full debate with context' → debate_preset='full'\n\n"
-            "DEFAULT BEHAVIOR for every tool, including codereview: "
-            "use single-model (no debate_mode) unless the user explicitly asks for multi-model. Debate costs 3-7x "
-            "a single call, so don't enable it silently.\n\n"
-            "PRESETS (use debate_preset parameter):\n"
-            "- 'ensemble'/'pick_best': 3 models answer, best one selected (Config B — fast)\n"
-            "- 'debate'/'adversarial': 2-round adversarial debate (Config C)\n"
-            "- 'full'/'research': debate + models request additional context between rounds (Config D)\n"
-            "- 'quick'/'parallel': 3 models answer in parallel, synthesized, no critique (fastest multi-model)\n\n"
-            "EXAMPLES:\n"
-            "- 'review this code' / 'code review of X' → codereview with one named outside model, no debate_mode\n"
-            "- 'multi-model code review' → codereview with debate_mode=true, debate_preset='quick'\n"
-            "- 'debate this code review' / 'adversarial code review' → codereview with debate_mode=true, "
-            "debate_preset='debate' (adds round-2 critiques)\n"
-            "- 'ensemble code review' → codereview with debate_mode=true, debate_preset='ensemble'\n"
-            "- 'plan the implementation' → planner (single model, no debate)\n"
-            "- 'get multiple opinions on this plan' → planner with debate_mode=true, debate_preset='quick'\n"
-            "- 'debug this issue' → debug (single model, no debate)\n"
-            "- 'get consensus on X' → chat with debate_mode=true, debate_preset='debate'\n"
-            "- 'quick multi-model opinion on X' → chat with debate_mode=true, debate_preset='quick'\n\n"
-            "CRITICAL: When debate_mode=true, ALWAYS include it in the tool call parameters. "
-            "Never silently drop it."
-        )
-
     # Start debate session GC if enabled
     if _debate_session_manager:
         await _debate_session_manager.start_gc()
@@ -1620,7 +1631,7 @@ async def main():
             InitializationOptions(
                 server_name="PAL",
                 server_version=__version__,
-                instructions=handshake_instructions,
+                instructions=build_client_instructions(IS_AUTO_MODE, DEBATE_FEATURE_ENABLED),
                 capabilities=ServerCapabilities(
                     tools=ToolsCapability(),  # Advertise tool support capability
                     prompts=PromptsCapability(),  # Advertise prompt support capability

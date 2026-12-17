@@ -31,6 +31,16 @@ The reviewer can only read. It never sees `.env`, key files, files git ignores, 
 
 With the PAL gates installed in a project, `/speckit.specify`, `/speckit.plan` and `/speckit.tasks` each run the matching review when they finish. Claude checks each finding, fixes the clear ones, and asks you about the rest.
 
+What was found, and what became of it, is saved in the feature's `reviews/` folder. Each stage is reviewed once: the fixed version is not reviewed again unless you ask.
+
+The gate is the skill in `integrations/speckit-pal-review/`. To install or update it:
+
+```bash
+cp integrations/speckit-pal-review/SKILL.md ~/.claude/skills/speckit-pal-review/SKILL.md
+```
+
+It serves every project with the gates, and needs a PAL server that has these reviews. With an older one it stops and says so. After updating PAL, restart every open Claude Code session.
+
 ## Verify the feature
 
 First copy the test projects out of this repository, so the reviewer cannot find the answer key:

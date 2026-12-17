@@ -109,7 +109,7 @@ Each step ends with passing checks and can be committed alone.
 7. **Gates** (US5). Server instructions, then the personal gate skill. The gate must wait for reviews that Claude Code moves to the background, and follow the decision rules in the tool contract.
 8. **Lookups in code review** (FR-035). A code review by one outside reviewer gets the same lookups. Today its instructions tell a reviewer who needs a file to ask for it and return nothing else, which ends the review. That instruction is replaced and the test that pins the prompt is updated; the rest of the prompt stays as it is. When lookups ran, the result also includes the review from before them (research R-011).
 
-The plan gate already uses `analyze` as a stopgap, so plans get an outside review until step 7. That does not satisfy FR-025.
+Until step 7 the plan gate used `analyze` as a stopgap.
 
 ## Checks Each Step Must Prove
 
@@ -155,7 +155,7 @@ The plan gate already uses `analyze` as a stopgap, so plans get an outside revie
 | Risk | Response |
 |------|----------|
 | One reviewer misses what a panel would catch | Step 6 measures it. Meanwhile, review again with another named model |
-| The evidence is from code and tutorials, not specs | Same: measured on our own documents before the gates rely on it |
+| The evidence is from code and tutorials, not specs | Partly answered: the loop was tried on our own samples before the gates used it (see [evaluation.md](evaluation.md)). The full comparison is on hold |
 | Following hunches makes the reviewer miss the obvious (research E-006) | Full review first, and those findings are protected. Step 6 compares findings before and after lookups |
 | A secret reaches a provider | Ignored files, secret file names and recognizable keys are refused. A password in an ordinary tracked file would still be sent, as it would be today if that file were listed |
 | Lookups cost too much | Limits on rounds and text; usage logged per request; can be turned off |
