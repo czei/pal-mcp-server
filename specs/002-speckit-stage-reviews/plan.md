@@ -18,7 +18,7 @@ This replaces a first plan built on a three-model debate. The evidence for the c
 **Target Platform**: macOS/Linux, local stdio process
 **Project Type**: MCP server
 **Performance Goals**: Report within 8 minutes in 90% of reviews (SC-006); hard limit 10 minutes. Both are estimates until the first live runs
-**Constraints**: No document text in logs; the server writes nothing to the project; lookups are read-only, inside the project, never secrets or ignored files; existing code reviews unchanged apart from lookups (step 8)
+**Constraints**: The server writes nothing to the project; lookups are read-only, inside the project, never secrets or ignored files; existing code reviews unchanged apart from lookups (step 8)
 **Scale/Scope**: One model call, plus up to 6 more to follow hunches. About 32,000 tokens for a typical document set. Each call resends what came before, so a review that uses every lookup could total about 430,000 input tokens. Two small packages, edits to seven existing source files
 
 ## Constitution Check
@@ -74,7 +74,7 @@ resilience/registry.py                 # NEW: shared limiters and breakers per p
 tools/codereview.py                  # CHANGED: new parameters, dispatch
 evaluation/reporter.py               # CHANGED: accept unknown token counts; label groups correctly
 resilience/circuit_breaker.py        # CHANGED: one probe at a time while half open
-providers/openai_compatible.py       # CHANGED: never log prompts or answers; read Responses endpoint usage
+providers/openai_compatible.py       # CHANGED: read Responses endpoint usage
 server.py                            # CHANGED: mark automatic model choice; always offer compare_models; caller instructions
 config.py, .env.example              # CHANGED: STAGE_REVIEW_MODELS, time and lookup limits
 pyproject.toml                       # CHANGED: package debate, evaluation, resilience, sessions
@@ -122,7 +122,7 @@ The plan gate already uses `analyze` as a stopgap, so plans get an outside revie
 | 2 | Leftover markers are findings; an unfilled template is "not reviewed" | US1, FR-022 |
 | 2 | Malformed answer: one repair, then the raw answer is attached | FR-022 |
 | 2 | A reference that does not fit is named in the report | FR-015 |
-| 2 | No document text in any log line, including errors | FR-027 |
+| 2 | A failed request's full error, and the reviewer's answer, are in the server log | FR-027 |
 | 3 | Plan contradicts the spec, the constitution, a design document, the source | US2 |
 | 3 | Source refused or not reached: claims reported as not verified | FR-015 |
 | 3 | Gap against the spec, gap against the plan, orphan task, legitimate quality task | US3 |

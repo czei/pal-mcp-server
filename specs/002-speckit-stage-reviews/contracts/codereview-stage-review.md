@@ -149,4 +149,4 @@ The verdict describes the version that was reviewed. The gate decides whether to
 | Document empty, unfilled or too large | `NOT REVIEWED` with the reason | No |
 | No outside reviewer configured or available | `NOT REVIEWED` with the reason | No |
 | Every reviewer failed or timed out | `NOT REVIEWED` with the reason | Yes |
-| First answer still malformed after one repair | `NOT REVIEWED`. The raw answer is attached for the caller to read, marked as not a verdict, and never logged | Yes |
+| First answer still malformed after one repair | `NOT REVIEWED`. The raw answer is attached for the caller to read, marked as not a verdict | Yes |

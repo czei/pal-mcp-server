@@ -115,4 +115,4 @@ With two reviewers, a blocking finding from either one blocks. Nothing is outvot
 
 `event` (`stage_review`), `attempt` (`first`, `repair`, `fallback`, `lookup`), `round`, number and size of lookups by outcome, `timestamp`, `session_id`, `trace_id`, `model`, `provider`, `task_type`, `status`, token counts, `latency_ms`, `error_type`, `stage`, `document_sha256`; and on the line that completes the review, `verdict` and `counts` by severity, focus area and first round. Usage is null, not zero, when the provider does not report it. Lines of one review share a `trace_id`.
 
-Never logged: document text, quotes, findings, paths, headings, or what a lookup asked for. The report shows those to the user.
+The evaluation log holds figures only, to keep it easy to query. The conversation itself is in the server log.

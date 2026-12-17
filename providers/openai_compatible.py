@@ -345,8 +345,10 @@ class OpenAICompatibleProvider(ModelProvider):
                 if isinstance(msg, dict) and "content" in msg:
                     for content_item in msg.get("content", []):
                         if isinstance(content_item, dict) and "text" in content_item:
-                            # Prompts carry the user's files, so log only their size
-                            content_item["text"] = f"[{len(content_item['text'])} characters]"
+                            # Truncate long text and add ellipsis
+                            text = content_item["text"]
+                            if len(text) > 100:
+                                content_item["text"] = text[:100] + "... [truncated]"
 
         # Remove any API keys that might be in headers/auth
         sanitized.pop("api_key", None)
@@ -373,7 +375,7 @@ class OpenAICompatibleProvider(ModelProvider):
             raise ValueError(f"o3-pro response missing output_text field. Response type: {type(response).__name__}")
 
         content = response.output_text
-        logging.debug(f"Extracted output_text: {len(content or '')} characters (type: {type(content)})")
+        logging.debug(f"Extracted output_text: '{content}' (type: {type(content)})")
 
         if content is None:
             raise ValueError("o3-pro returned None for output_text")

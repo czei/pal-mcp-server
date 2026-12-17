@@ -166,7 +166,7 @@ def _record_section(result: StageReviewResult) -> str:
 class ReviewLog:
     """Collects one event per request, and writes them when the review ends.
 
-    Holds no document text, findings, paths or headings (FR-027).
+    Figures only, so that it stays easy to query. The server log has the conversation.
     """
 
     def __init__(self, stage: StageDefinition, material: ReviewMaterial):
@@ -228,4 +228,4 @@ class ReviewLog:
                 await evaluation_logger.log_event(event)
         except Exception as error:
             # A finished review is worth more than its log line
-            logger.error("Could not log a stage review: %s", type(error).__name__)
+            logger.error("Could not log a stage review: %s", error)

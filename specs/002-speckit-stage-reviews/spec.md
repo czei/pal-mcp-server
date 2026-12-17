@@ -227,7 +227,7 @@ For a document where a missed defect would be expensive, the developer asks for 
 
 - **FR-025**: The automatic gates for the specification, plan and task stages MUST use the matching review
 - **FR-026**: The gate MUST check each finding against the documents before acting on it, and MUST report every finding as fixed, rejected with a reason, or needing the user's decision. It MUST show any check that could not be performed beside the verdict
-- **FR-027**: Every review MUST record its stage, model, finding counts by severity, usage, duration and verdict, and MUST NOT record the text of the documents or findings
+- **FR-027**: Every review MUST record its stage, model, finding counts by severity, usage, duration and verdict. The conversation with the reviewer MAY appear in the server log, where it helps explain what happened
 - **FR-028**: The outcome MUST be summarized in a form that can be kept with the feature's documents, with its date and which version of the document was reviewed
 
 ### Key Entities

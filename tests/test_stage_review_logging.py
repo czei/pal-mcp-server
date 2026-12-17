@@ -1,6 +1,5 @@
-"""What is recorded about a review, and what never is (FR-027)."""
+"""What is recorded about a review (FR-027)."""
 
-import json
 import logging
 
 import pytest
@@ -10,7 +9,6 @@ from tools.stage_review.models import StageReviewRequest
 from tools.stage_review.reviewer import run_stage_review
 
 SOL, NEON = "gpt-6.2-sol", "gemini-4-neon"
-PRIVATE = ["MUST NOT be shown", "FR-001 and FR-002", "Decide which one"]
 
 
 async def _review(spec_file):  # noqa: F811
@@ -74,15 +72,9 @@ async def test_a_log_that_cannot_be_written_does_not_lose_the_review(models, spe
 
 
 @pytest.mark.asyncio
-async def test_private_text_is_never_logged(models, spec_file, tmp_path, caplog):  # noqa: F811
+async def test_the_server_log_explains_what_happened(models, spec_file, caplog):  # noqa: F811
     with caplog.at_level(logging.DEBUG):
-        models.add(SOL, RuntimeError(f"Bad request: {spec_file.read_text()}")).add(NEON, answer(finding()))
+        models.add(SOL, RuntimeError("quota used up")).add(NEON, answer(finding(problem="A clear problem")))
         await _review(spec_file)
-        models.add(SOL, "broken " + PRIVATE[0], "broken " + PRIVATE[0])
-        await _review(spec_file)
-
-    events = json.dumps(read_log(tmp_path))
-    for text in PRIVATE:
-        assert text not in caplog.text
-        assert text not in events
-    assert "spec.md" not in events and "Requirements" not in events
+    assert "quota used up" in caplog.text
+    assert "A clear problem" in caplog.text

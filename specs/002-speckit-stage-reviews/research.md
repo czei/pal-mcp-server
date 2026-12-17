@@ -95,7 +95,7 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
 ## R-006: Records
 
 - **Decision**: One event per request in `logs/evaluation.jsonl`, so repairs and failed attempts are counted too. `task_type` is `codereview-spec`, `codereview-plan` or `codereview-tasks`. A colon would break `compare_models`, which splits its group names on one.
-- **Rationale**: `compare_models` already groups by model and task type. It adds up token counts and crashes on the null we log when a provider reports no usage, so it needs a small fix. It also puts the task type in the `model` field when grouping by task type, and is missing when debate is off. Both are fixed too, because Principle V requires these queries to work. For the history of a single review, read the log or the record saved with the feature. Failures are logged by type only, because provider error text can echo a document.
+- **Rationale**: `compare_models` already groups by model and task type. It adds up token counts and crashes on the null we log when a provider reports no usage, so it needs a small fix. It also puts the task type in the `model` field when grouping by task type, and is missing when debate is off. Both are fixed too, because Principle V requires these queries to work. For the history of a single review, read the log or the record saved with the feature. The server log has the full error when a request fails.
 
 ## R-007: Measuring it
 
@@ -144,12 +144,10 @@ Found while designing the debate version, and fixed on this branch at the user's
   - *Have Claude fetch what the reviewer asks for*, as in feature 001. Each step of a hunch would need another round trip, and Claude would decide what the reviewer sees.
   - *Send more files up front*. Nobody can guess what a reviewer will suspect, and one study found that adding fixed context lowered detection for all eight models tested ([arXiv 2603.26130](https://arxiv.org/html/2603.26130v1), one author, not peer reviewed).
 
-## R-012: Provider faults that had to be fixed first (done)
+## R-012: Token counts from the Responses endpoint (done)
 
-- **Answers and prompts were logged.** At debug level, the OpenAI-style providers logged each full answer and the start of every prompt. FR-027 forbids that for reviews. They now log sizes only. The OpenAI client library also logged whole requests at debug level; the server now keeps that library and similar ones at info level.
-- **Token counts were always 0** for models on OpenAI's Responses endpoint, which includes the default reviewer. The evaluation's cost figures depend on them.
-- **Still open**: when a provider rejects a request, the shared provider code logs the provider's error message as it came. That could in theory repeat part of a document. Stage reviews themselves log only the kind of error.
-- **Tests**: `tests/test_provider_log_privacy.py`
+- **What was wrong**: They were always recorded as 0 for models on OpenAI's Responses endpoint, which includes the default reviewer. The evaluation's cost figures depend on them.
+- **Tests**: `tests/test_responses_usage.py`
 
 ## Found along the way, not fixed here
 

@@ -1,7 +1,4 @@
-"""Chooses an outside reviewer, sends it the document, and reads its answer.
-
-Provider errors and model answers can repeat the document, so nothing here logs their text.
-"""
+"""Chooses an outside reviewer, sends it the document, and reads its answer."""
 
 import asyncio
 import json
@@ -147,7 +144,7 @@ def _find(model: str, author_family: str) -> Optional[Reviewer]:
             return None
         capabilities = provider.get_capabilities(model)
     except Exception as error:
-        logger.warning("Cannot use %s for reviews: %s", model, type(error).__name__)
+        logger.warning("Cannot use %s for reviews: %s", model, error)
         return None
     name = capabilities.model_name  # An alias such as "sol" says nothing about the company
     family = get_model_family(name)
@@ -251,7 +248,7 @@ async def _ask(
         error_type = "provider_unavailable"
     except Exception as error:
         error_type = "provider_error"
-        logger.warning("Stage review request to %s failed: %s", reviewer.model, type(error).__name__)
+        logger.warning("Stage review request to %s failed: %s: %s", reviewer.model, type(error).__name__, error)
 
     log.add(
         attempt=attempt,
@@ -263,6 +260,7 @@ async def _ask(
     )
     if error_type:
         raise _RequestFailed(error_type)
+    logger.debug("Stage review answer from %s (%s): %s", reviewer.model, attempt, response.content)
     return response.content or ""
 
 

@@ -109,10 +109,6 @@ root_logger.addHandler(stderr_handler)
 # Set root logger level
 root_logger.setLevel(getattr(logging, log_level, logging.INFO))
 
-# At debug level these libraries log whole requests and tool arguments, which carry the user's files
-for _library in ("openai", "httpx", "httpcore", "google_genai", "mcp"):
-    logging.getLogger(_library).setLevel(max(logging.INFO, root_logger.level))
-
 # Add rotating file handler for local log monitoring
 
 try:
