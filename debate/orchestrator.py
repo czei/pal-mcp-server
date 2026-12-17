@@ -260,6 +260,8 @@ class DebateOrchestrator:
         debate_config: Optional[DebateConfig] = None,
         provider_call_fn: Optional[Callable] = None,
         available_models: Optional[list[dict[str, Any]]] = None,
+        round1_prompts: Optional[dict[str, dict[str, str]]] = None,
+        synthesis_prompt: Optional[str] = None,
     ) -> DebateResult:
         """Run debate starting from pre-computed Round 1 results.
 
@@ -270,6 +272,12 @@ class DebateOrchestrator:
         Args:
             round1_results: ``{alias: response_text}`` for successful models.
             round1_failures: ``{alias: error_message}`` for failed models.
+            round1_prompts: ``{alias: {"system_prompt", "prompt"}}`` exactly as sent
+                in Round 1, embedded files included. Seeds each model's history so
+                it can still see the files in Round 2 and in follow-ups. A model
+                without an entry gets ``system_prompt`` and ``user_prompt``.
+            synthesis_prompt: Original request shown to the synthesizer, embedded
+                files included. Defaults to ``user_prompt``.
         """
         dc = debate_config or DebateConfig()
         trace_id = str(uuid.uuid4())
@@ -287,12 +295,14 @@ class DebateOrchestrator:
 
         runtimes = self.session_manager.get_all_worker_runtimes(session.id)
 
-        # Initialize worker messages with system prompt + inject Round 1
+        # Initialize worker messages with the prompts each model actually received in
+        # Round 1. user_prompt has no file contents, so it is only a fallback.
         for alias, runtime in runtimes.items():
-            runtime.messages = [{"role": "system", "content": system_prompt}]
+            sent = (round1_prompts or {}).get(alias, {})
+            runtime.messages = [{"role": "system", "content": sent.get("system_prompt", system_prompt)}]
             if alias in round1_results:
                 # Inject the expert analysis as if the model had produced it in Round 1
-                runtime.messages.append({"role": "user", "content": user_prompt})
+                runtime.messages.append({"role": "user", "content": sent.get("prompt", user_prompt)})
                 runtime.messages.append({"role": "assistant", "content": round1_results[alias]})
 
         # Build guarded provider call for Round 2 + synthesis
@@ -312,6 +322,7 @@ class DebateOrchestrator:
                 model_configs=model_configs,
                 provider_call_fn=provider_call_fn,
                 available_models=available_models,
+                synthesis_prompt=synthesis_prompt,
             )
         except Exception:
             session.status = SessionStatus.EXPIRED
@@ -332,6 +343,7 @@ class DebateOrchestrator:
         model_configs: list[dict[str, Any]],
         provider_call_fn,
         available_models,
+        synthesis_prompt: Optional[str] = None,
     ) -> DebateResult:
         """Execute debate from pre-computed Round 1 results (Round 2 + Synthesis).
 
@@ -517,7 +529,7 @@ class DebateOrchestrator:
 
             synthesis_result = await self._run_synthesis(
                 dc=dc,
-                user_prompt=user_prompt,
+                user_prompt=synthesis_prompt or user_prompt,
                 round1_ok=round1_ok,
                 round2_results=round2_results,
                 model_configs=model_configs,
@@ -913,7 +925,7 @@ class DebateOrchestrator:
                 result = await asyncio.get_running_loop().run_in_executor(
                     self.session_manager.executor,
                     provider_call_fn,
-                    messages,
+                    list(messages),  # snapshot: a timed-out call may still be queued when history changes
                     model_id,
                 )
                 if provider_name and provider_name in self.circuit_breakers:

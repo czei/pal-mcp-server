@@ -285,6 +285,10 @@ class DocgenTool(WorkflowTool):
         """Docgen is self-contained and doesn't need expert analysis."""
         return False
 
+    def should_include_files_in_debate(self) -> bool:
+        """Debating models must see the files under discussion."""
+        return True
+
     def prepare_expert_analysis_context(self, consolidated_findings) -> str:
         """Docgen doesn't use expert analysis."""
         return ""

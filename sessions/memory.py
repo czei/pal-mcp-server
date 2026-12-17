@@ -70,6 +70,13 @@ def _estimate_messages_tokens(messages: list[dict[str, Any]]) -> int:
     return total_chars // 4
 
 
+_COMPRESSION_HEADER = "[COMPRESSED SESSION CONTEXT — older exchanges summarized below]"
+_COMPRESSION_ACK = (
+    "Understood. I have the compressed session context with established facts and summary. Ready to continue."
+)
+_COMPRESSION_MARKERS = (_COMPRESSION_HEADER, _COMPRESSION_ACK)
+
+
 def _compress_messages(
     messages: list[dict[str, Any]],
     model_state: ModelState,
@@ -77,11 +84,12 @@ def _compress_messages(
     shared_context_text: str,
 ) -> list[dict[str, Any]]:
     """
-    Compress messages by replacing oldest exchanges with structured summary.
-    Keeps system prompt and recent exchanges verbatim.
+    Compress messages by replacing older exchanges with structured summary.
+    Keeps verbatim the system prompt, the first exchange (it holds the original
+    request and the embedded files) and the recent exchanges.
     """
     if len(messages) <= 3:
-        return messages  # Nothing to compress
+        return list(messages)  # Nothing to compress; the caller appends to the result
 
     # Build compressed message from pinned facts + working summary
     compressed_parts = []
@@ -105,37 +113,36 @@ def _compress_messages(
     elif system_prompt:
         new_messages.append({"role": "system", "content": system_prompt})
 
+    import config as _cfg
+
+    recent_count = _cfg.SESSION_MAX_RECENT_EXCHANGES * 2  # pairs of user+assistant (fix #6)
+    # Exclude system prompt and any previously inserted compression markers (fix #4)
+    original_exchanges = [
+        m for m in messages if m["role"] != "system" and not m.get("content", "").startswith(_COMPRESSION_MARKERS)
+    ]
+
+    # First exchange: without it the model loses the files under discussion
+    new_messages.extend(original_exchanges[:2])
+
     # Compressed context as a user message
     if compressed_parts:
         new_messages.append(
             {
                 "role": "user",
                 "content": (
-                    "[COMPRESSED SESSION CONTEXT — older exchanges summarized below]\n\n"
-                    + "\n\n".join(compressed_parts)
-                    + "\n\n[END COMPRESSED CONTEXT]"
+                    f"{_COMPRESSION_HEADER}\n\n" + "\n\n".join(compressed_parts) + "\n\n[END COMPRESSED CONTEXT]"
                 ),
             }
         )
         new_messages.append(
             {
                 "role": "assistant",
-                "content": "Understood. I have the compressed session context with established facts and summary. Ready to continue.",
+                "content": _COMPRESSION_ACK,
             }
         )
 
-    # Keep last N ORIGINAL exchanges — exclude system prompt and any
-    # previously inserted compression markers to avoid duplication (fix #4)
-    import config as _cfg
-
-    recent_count = _cfg.SESSION_MAX_RECENT_EXCHANGES * 2  # pairs of user+assistant (fix #6)
-    original_exchanges = [
-        m for m in messages if m["role"] != "system" and "[COMPRESSED SESSION CONTEXT" not in m.get("content", "")
-    ]
-    if len(original_exchanges) > recent_count:
-        new_messages.extend(original_exchanges[-recent_count:])
-    else:
-        new_messages.extend(original_exchanges)
+    # Last N ORIGINAL exchanges, without repeating the first one
+    new_messages.extend(original_exchanges[max(2, len(original_exchanges) - recent_count) :])
 
     logger.info(f"Compressed messages for {model_state.alias}: " f"{len(messages)} → {len(new_messages)} messages")
     return new_messages

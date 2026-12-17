@@ -224,6 +224,14 @@ class BaseWorkflowMixin(ABC):
         """
         return False
 
+    def should_include_files_in_debate(self) -> bool:
+        """
+        Whether to include file content in the prompts of a multi-model debate.
+        Override this to return True if your tool accepts files but does not embed
+        them in single-model expert analysis. Debating models must see the files.
+        """
+        return self.should_include_files_in_expert_prompt()
+
     def should_embed_system_prompt(self) -> bool:
         """
         Whether to embed the system prompt in the main prompt.
@@ -696,6 +704,11 @@ class BaseWorkflowMixin(ABC):
 
             # Create thread for first step
             if not continuation_id and request.step_number == 1:
+                # Tool instances are reused across calls. Without this, a new piece of work
+                # would carry the files and findings of every earlier one.
+                self.work_history = []
+                self.consolidated_findings = ConsolidatedFindings()
+
                 clean_args = {k: v for k, v in arguments.items() if k not in ["_model_context", "_resolved_model_name"]}
                 continuation_id = create_thread(self.get_name(), clean_args)
                 self.initial_request = request.step
@@ -1465,7 +1478,7 @@ class BaseWorkflowMixin(ABC):
 
         return "\n".join(summary_parts)
 
-    def _build_expert_analysis_call(self, request, model_context) -> dict:
+    def _build_expert_analysis_call(self, request, model_context, for_debate: bool = False) -> dict:
         """Build the fully-assembled expert analysis call parameters.
 
         Runs ALL tool-specific hooks (context building, file embedding, system
@@ -1480,10 +1493,16 @@ class BaseWorkflowMixin(ABC):
         expert_context = self.prepare_expert_analysis_context(self.consolidated_findings)
 
         # Check if tool wants to include files in prompt
-        if self.should_include_files_in_expert_prompt():
+        include_files = (
+            self.should_include_files_in_debate() if for_debate else self.should_include_files_in_expert_prompt()
+        )
+        if include_files:
             file_content = self._prepare_files_for_expert_analysis()
             if file_content:
                 expert_context = self._add_files_to_expert_context(expert_context, file_content)
+            elif for_debate and self.consolidated_findings.relevant_files:
+                # Report the model as failed instead of letting it debate files it cannot see
+                raise RuntimeError("The supplied files could not be read")
 
         # Get system prompt for this tool with localization support
         base_system_prompt = self.get_system_prompt()
@@ -1585,12 +1604,18 @@ class BaseWorkflowMixin(ABC):
             logger.error(f"Error calling expert analysis: {e}", exc_info=True)
             return {"error": str(e), "status": "analysis_error"}
 
-    async def _run_expert_analysis_for_model(self, request, model_id: str) -> dict:
+    async def _run_expert_analysis_for_model(
+        self, request, model_id: str, sent_prompt: Optional[dict[str, str]] = None
+    ) -> dict:
         """Run tool-specific expert analysis with an explicit model.
 
         Used by debate mode to run the SAME expert analysis logic per model,
         ensuring all tool-specific hooks fire (file embedding, system prompt
         augmentation, temperature validation, thinking mode, images).
+
+        If ``sent_prompt`` is given, it is filled with the ``system_prompt`` and
+        ``prompt`` the model received, so later debate rounds can show it the same
+        material, embedded files included.
         """
         try:
             from utils.model_context import ModelContext
@@ -1604,9 +1629,13 @@ class BaseWorkflowMixin(ABC):
             saved_ctx = getattr(self, "_model_context", None)
             self._model_context = model_ctx
             try:
-                call_params = self._build_expert_analysis_call(request, model_ctx)
+                call_params = self._build_expert_analysis_call(request, model_ctx, for_debate=True)
             finally:
                 self._model_context = saved_ctx
+
+            if sent_prompt is not None:
+                sent_prompt["system_prompt"] = call_params["system_prompt"]
+                sent_prompt["prompt"] = call_params["prompt"]
 
             model_response = await asyncio.to_thread(
                 provider.generate_content,
@@ -1623,6 +1652,31 @@ class BaseWorkflowMixin(ABC):
         except Exception as e:
             logger.error(f"Error calling expert analysis for debate model {model_id}: {e}", exc_info=True)
             return {"error": str(e), "status": "analysis_error"}
+
+    def _build_synthesis_context(self, model_id: str) -> Optional[str]:
+        """Build the expert analysis context, embedded files included, for the synthesizer.
+
+        Files are sized to the synthesizer's own context window. Returns None if the
+        context cannot be built, so the debate continues without it.
+        """
+        from utils.model_context import ModelContext
+
+        saved_ctx = getattr(self, "_model_context", None)
+        try:
+            self._model_context = ModelContext(model_id)
+            context = self.prepare_expert_analysis_context(self.consolidated_findings)
+            if self.should_include_files_in_debate():
+                file_content = self._prepare_files_for_expert_analysis()
+                if file_content:
+                    context = self._add_files_to_expert_context(context, file_content)
+                elif self.consolidated_findings.relevant_files:
+                    raise RuntimeError("The supplied files could not be read")
+            return context
+        except Exception as e:
+            logger.warning(f"[DEBATE] Could not embed files for synthesizer {model_id}: {e}")
+            return None
+        finally:
+            self._model_context = saved_ctx
 
     @staticmethod
     def _render_expert_result_as_text(result: dict) -> str:
@@ -1702,23 +1756,31 @@ class BaseWorkflowMixin(ABC):
             escalation_complexity_threshold=getattr(request, "escalation_complexity_threshold", None),
         )
 
+        # The synthesizer has no history, so it needs the files in its prompt. Read them
+        # now, so it sees the same versions as Round 1 even if they change meanwhile.
+        from debate.synthesis import select_synthesis_model
+
+        synthesis_model = (
+            select_synthesis_model(
+                debate_roster=[mc["model"] for mc in model_configs],
+                override=debate_config.synthesis_model,
+            )
+            or model_configs[0]["model"]
+        )
+        synthesis_prompt = self._build_synthesis_context(synthesis_model)
+
         # ── Round 1: Run tool-specific expert analysis per model in parallel ──
         logger.info(
             f"[DEBATE] Running expert analysis for {self.get_name()} with {len(model_configs)} models: "
             f"{[mc['alias'] + '=' + mc['model'] for mc in model_configs]}"
         )
 
-        async def _run_for_model(mc: dict) -> tuple[str, dict]:
-            """Run expert analysis for one debate model, returns (alias, result)."""
-            result = await asyncio.to_thread(
-                lambda: asyncio.get_event_loop().run_until_complete(
-                    self._run_expert_analysis_for_model(request, mc["model"])
-                )
-            )
-            return mc["alias"], result
-
-        # Run all models in parallel via asyncio.gather
-        r1_tasks = [self._run_expert_analysis_for_model(request, mc["model"]) for mc in model_configs]
+        # Run all models in parallel via asyncio.gather, keeping each model's exact prompt
+        round1_prompts: dict[str, dict[str, str]] = {mc["alias"]: {} for mc in model_configs}
+        r1_tasks = [
+            self._run_expert_analysis_for_model(request, mc["model"], sent_prompt=round1_prompts[mc["alias"]])
+            for mc in model_configs
+        ]
         r1_raw = await asyncio.gather(*r1_tasks, return_exceptions=True)
 
         # Collect Round 1 results
@@ -1753,7 +1815,8 @@ class BaseWorkflowMixin(ABC):
         language_instruction = self.get_language_instruction()
         system_prompt = language_instruction + capability_augmented_prompt
 
-        # The user_prompt for Round 2 context is the expert analysis context
+        # The request as restated in Round 2. File contents are not repeated here: each
+        # model already has them in its own history via round1_prompts.
         user_prompt = self.prepare_expert_analysis_context(self.consolidated_findings)
 
         orchestrator = DebateOrchestrator(session_manager=session_manager)
@@ -1768,7 +1831,21 @@ class BaseWorkflowMixin(ABC):
             model_configs=model_configs,
             debate_config=debate_config,
             provider_call_fn=provider_call_fn,
+            round1_prompts=round1_prompts,
+            synthesis_prompt=synthesis_prompt,
         )
+
+        if synthesis_prompt is None:
+            from tools.models import DebateWarning
+
+            debate_result.warnings.append(
+                DebateWarning(
+                    alias="synthesizer",
+                    model=synthesis_model,
+                    error="files_not_visible",
+                    message="combined the reviews without seeing the files",
+                )
+            )
 
         # Format using the existing debate formatter
         from debate.routing import format_debate_result

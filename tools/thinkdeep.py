@@ -433,6 +433,10 @@ but also acknowledge strong insights and valid conclusions.
             or len(consolidated_findings.issues_found) > 0
         )
 
+    def should_include_files_in_debate(self) -> bool:
+        """Debating models must see the files under discussion."""
+        return True
+
     def prepare_expert_analysis_context(self, consolidated_findings) -> str:
         """
         Prepare context for expert analysis specific to deep thinking.
