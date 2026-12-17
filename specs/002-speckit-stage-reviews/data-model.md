@@ -28,7 +28,6 @@ Types live in `tools/stage_review/models.py`. Nothing is kept between reviews ex
 | `focus_note` | Optional; adds to the focus areas |
 | `named_model` | Set only when the user chose a model |
 | `author_family` | Default `anthropic` |
-| `second_opinion` | Default false |
 | `prior_findings` | Optional list of `id`, `severity`, `location`, `problem` |
 | `allow_lookups` | Default true; off when the project is not under git |
 | `outside_review_allowed` | False when the caller opted out; nothing is sent |
@@ -67,7 +66,7 @@ A path is checked again after links are resolved, each time it is opened.
 
 | Field | Rules |
 |-------|-------|
-| `id` | Assigned by code: `F1`, `F2`; with a second reviewer, `A1` and `B1` |
+| `id` | Assigned by code: `F1`, `F2` |
 | `severity` | `critical`, `high`, `medium`, `low` |
 | `focus_area` | Must belong to the stage |
 | `location` | Heading or line |
@@ -100,8 +99,7 @@ A path is checked again after links are resolved, each time it is opened.
 |-------|-------|
 | `verdict` | `ready`, `needs_revision`, `not_reviewed` |
 | `blocking` | IDs of critical and high findings from any reviewer |
-| `reviews` | One, or two with a second opinion |
-| `second_opinion_missing` | True if one was requested but failed |
+| `reviews` | One, or none if nothing was sent |
 | `unperformed_checks` | From missing and omitted material, and the reviewer's open checks |
 
 **Verdict rules, in order**
@@ -109,8 +107,6 @@ A path is checked again after links are resolved, each time it is opened.
 1. Document missing, empty, an unfilled template (both its title and its branch or input placeholder are still there) or too large; or no usable review: `not_reviewed`, with the reason
 2. Any critical or high finding: `needs_revision`
 3. Otherwise: `ready`
-
-With two reviewers, a blocking finding from either one blocks. Nothing is outvoted or merged.
 
 ## Log event (one line per request)
 

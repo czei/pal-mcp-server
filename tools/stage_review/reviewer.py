@@ -216,6 +216,7 @@ async def _review(
         review.first_findings = tracker.first_findings
         review.findings = finish_findings(tracker.findings, material, session.texts if session else [])
         review.withdrawn = tracker.withdrawn
+    review.usage = log.usage()
     review.duration_ms = int((time.monotonic() - started) * 1000)
     return review
 

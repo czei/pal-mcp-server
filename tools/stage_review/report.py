@@ -278,6 +278,11 @@ class ReviewLog:
             }
         )
 
+    def usage(self) -> dict[str, int]:
+        """Requests made so far, and the tokens the provider reported."""
+        tokens = {name: sum(event[name] or 0 for event in self._events) for name in ("input_tokens", "output_tokens")}
+        return {"requests": len(self._events), **tokens}
+
     def mark_malformed(self) -> None:
         """The last request succeeded, but its answer could not be read."""
         self._events[-1].update(status="error", error_type="malformed_answer")

@@ -70,7 +70,7 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
 
 ## R-002: Choosing the reviewer
 
-- **Decision**: A new setting, `STAGE_REVIEW_MODELS`, lists reviewers in order of preference: `gpt-6.2-sol`, then `gemini-4-neon`. The first one available from a different family than the author is used. If the user names a model, that one is used. A second opinion takes the next model from a third family.
+- **Decision**: A new setting, `STAGE_REVIEW_MODELS`, lists reviewers in order of preference: `gpt-6.2-sol`, then `gemini-4-neon`. The first one available from a different family than the author is used. If the user names a model, that one is used. For a second opinion, review again and name another model (R-013).
 - **Rationale**: E-002 and E-004. Sol scores 57 on the Artificial Analysis index at $1.01 per task; Neon 62 at $6.44; GPT-6.2 Astra 62 at $4.00. Sol did the two reviews in E-005. Whether a stronger model is worth its price is measured in R-007.
 - **Detail**: The server replaces `auto` with a concrete model before the tool runs, so it will also pass along that the choice was automatic. The same applies when no model was sent. Otherwise every request would look as if the user had named a model.
 - **Families**: `utils/model_family.py` maps a model ID to its company by name, then by the vendor prefix of an OpenRouter ID. A model of unknown family is never chosen automatically; if the user names one, the report says its independence is not verified.
@@ -99,16 +99,19 @@ All of this is about code. The user wants reviewers to follow hunches, and the e
 
 ## R-007: Measuring it
 
-- **Decision**: A committed test set and an on-demand script that runs these setups at least three times per document:
-  1. General-purpose `analyze`, same model (baseline for SC-001)
-  2. The new review
-  3. The new review run twice, findings combined
-  4. The new review plus a second reviewer (SC-005)
-  5. The new review with a stronger model (Astra or Neon)
-- **Lookups**: Findings are recorded before the first lookup and at the end, so every run also shows what lookups added or lost (SC-011), without extra calls.
-- **Scoring**: A person matches findings to planted defects and judges the rest, without seeing which setup produced them. Scoring rules are committed before the first run.
-- **Keeping the answers hidden**: Each test document comes with a small project of its own. The script copies that project to a temporary folder outside this repository and puts it under git there. Otherwise a reviewer that can open project files could find the answer key.
-- **Cost**: Paid calls, so it is not part of the unit tests. About 90 reviews, at most roughly $170 if every one uses every lookup. The script prints its estimate and runs only when told to.
+- **Decision**: A committed test set and an on-demand script that runs each of these three times per document:
+  1. General-purpose `analyze` with `gpt-6.2-sol`, asked the way today's gate asks it (baseline for SC-001)
+  2. The new review with `gpt-6.2-sol`, the provisional default
+  3. The new review with `gemini-4-neon`
+  4. The new review with `gpt-6.2-astra`
+- **Test set**: One small project with real code, and a list of planted defects. Each defect is a passage of the project and what replaces it, so the answer key is also the definition of the test documents, and can be read as a list of before and after. The script builds each test project from the two.
+- **What the project holds**: Only what would exist at that stage. A project for a specification review has no plan to peek at.
+- **Keeping the answers hidden**: Test projects are built in a temporary folder outside this repository, with neutral names, and put under git there. Otherwise a reviewer that can open project files could find the answer key.
+- **Lookups**: Each finding records the round it came from, so every run also shows what lookups added or lost (SC-011), without extra calls.
+- **Scoring**: The runs give about 1,000 findings, too many to judge by hand. A model from neither reviewer's company (Claude) matches them to the planted defects and groups the rest into distinct claims. A person judges each distinct claim once, and checks a random sample of the matches. Neither sees which setup a finding came from. If more than 1 in 10 sampled matches is wrong, the matching is redone by hand.
+- **Also reported**: How often a planted blocker is rated as one, and how often a clean document is blocked. In trials the same mistake was rated high in one run and medium in the next.
+- **Time**: The test documents are small, so SC-006 is measured on this repository's feature 001.
+- **Cost**: Paid calls, so it is not part of the unit tests. About 75 reviews: roughly $19 going by the trials so far, and at most $131 if every one uses every lookup, plus about $5 for the judge. The script prints an estimate and runs only when told to. Finished runs are saved, so stopping and starting again costs nothing.
 
 ## R-008: Files visible in every round (done)
 
@@ -149,6 +152,11 @@ Found while designing the debate version, and fixed on this branch at the user's
 
 - **What was wrong**: They were always recorded as 0 for models on OpenAI's Responses endpoint, which includes the default reviewer. The evaluation's cost figures depend on them.
 - **Tests**: `tests/test_responses_usage.py`
+
+## R-013: No second reviewer in the same request
+
+- **Decision**: Withdrawn before it was built, at the user's question.
+- **Rationale**: Asking for another review and naming another model already gives an independent second opinion. The evidence for a second reviewer (E-003) is modest and not about these documents, and Claude already checks every finding. The option would have added code, tests and evaluation runs to save one request.
 
 ## Found along the way, not fixed here
 

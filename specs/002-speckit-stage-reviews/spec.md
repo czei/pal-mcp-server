@@ -11,6 +11,7 @@
 
 - Q: How many reviewers, and should they debate? → A: First answer: three models looking for the same things, then a debate round. **Withdrawn the same day** after the user's own benchmark showed no gain from debate and published studies agreed. Final answer: one strong reviewer from a different company than the model that wrote the document. Evidence: [research.md](research.md).
 - Q: Reviewers in existing multi-round debates cannot see the files after the first round. Leave that alone? → A: No, fix it. A model must be able to see whatever it is asked to review. Done on this branch.
+- Q: Is a built-in second opinion worth having? → A: No. Naming another model for a second review already does it.
 - Q: May a reviewer look at files it was not given? → A: Yes. Reviewers must be able to follow a hunch and open other project files themselves, read-only and excluding secrets. An earlier draft of this spec left that out.
 
 ## Background
@@ -126,33 +127,17 @@ A developer working through the Spec Kit pipeline does not have to remember to a
 
 ### User Story 6 - Know Whether the Reviews Earn Their Cost (Priority: P2)
 
-The developer wants the design of these reviews to rest on their own evidence, not on studies of other kinds of work. On a fixed set of documents with known defects, they compare the new review with today's general-purpose review, and one reviewer with two.
+The developer wants the design of these reviews to rest on their own evidence, not on studies of other kinds of work. On a fixed set of documents with known defects, they compare the new review with today's general-purpose review, and the default reviewer with stronger ones.
 
-**Why this priority**: The first version of this feature was designed on an assumption that measurement then contradicted. This story keeps that from happening again, and decides whether User Story 7 is worth keeping.
+**Why this priority**: The first version of this feature was designed on an assumption that measurement then contradicted. This story keeps that from happening again.
 
 **Independent Test**: Run the comparison on the test set and confirm it reports defects found, valid and invalid findings, cost and time for each setup.
 
 **Acceptance Scenarios**:
 
 1. **Given** the test set, **When** the comparison is run, **Then** each setup is run at least three times per document, and the spread between runs is reported beside the average
-2. **Given** a finding that matches no planted defect, **When** results are scored, **Then** a person judges whether it is valid, and valid ones are not counted as false alarms
+2. **Given** a finding that matches no planted defect, **When** results are scored, **Then** a person judges whether it is valid, and valid ones are not counted as false alarms. A model may do the matching and group repeated findings first, if it comes from neither reviewer's company and a person checks a sample of its matches
 3. **Given** completed reviews, **When** the developer looks at past reviews, **Then** they can see the model, stage, duration, cost-related usage and number of findings for each
-
----
-
-### User Story 7 - Ask for a Second Opinion (Priority: P3)
-
-For a document where a missed defect would be expensive, the developer asks for a second reviewer. It comes from a third company and works without seeing the first review. Both reviews are presented, and the reviewers do not debate.
-
-**Why this priority**: Published evidence shows a modest gain, but not for this kind of document. It stays only if the project's own measurements support it (SC-005).
-
-**Independent Test**: Request a second opinion and confirm two reviewers from different companies each return a full review, and neither was shown the other's.
-
-**Acceptance Scenarios**:
-
-1. **Given** a request for a second opinion, **When** the review runs, **Then** two reviewers from different companies, neither the author's, review the document independently
-2. **Given** two reviews that disagree, **When** results are presented, **Then** both positions are shown
-3. **Given** that one of the two fails, **When** results are presented, **Then** the other review is still returned and the report says a second opinion was not obtained
 
 ---
 
@@ -193,7 +178,7 @@ For a document where a missed defect would be expensive, the developer asks for 
 - **FR-008**: The default reviewer MUST be configurable, with at least one fallback from another family
 - **FR-009**: The report MUST name the model that did the review, and MUST say so if it was a fallback or not independent of the author. Only models whose family is known may be chosen automatically
 - **FR-010**: The reviewer MUST NOT be shown the calling agent's own findings or opinions about the document
-- **FR-011**: On request, and for as long as SC-005 supports it, a second reviewer from a third family MUST start from exactly the same material and work independently; reviewers MUST NOT see each other's work or lookups, or debate
+- **FR-011**: Withdrawn. It offered a second reviewer in the same request. Reviewing again with another named model does the same
 
 **Material**
 
@@ -248,7 +233,7 @@ For a document where a missed defect would be expensive, the developer asks for 
 
 Measured on a test set fixed before evaluation: at least 10 planted defects per stage across all three focus areas, plus at least one defect-free document per stage. Each planted defect has a severity, and at least 4 per stage are critical or high. The plan and task sets each include at least 4 further defects that only an unsupplied project file reveals. Each setup runs at least three times per document, and averages are compared.
 
-The general-purpose review is the existing analysis tool, with the same model and the same supplied files. Where two reviews are combined, a defect both found counts once, and runs are paired in a fixed order. SC-005 is judged on all stages together.
+The general-purpose review is the existing analysis tool, with the same model and the same supplied files. A defect that several findings describe counts once.
 
 ### Measurable Outcomes
 
@@ -256,7 +241,7 @@ The general-purpose review is the existing analysis tool, with the same model an
 - **SC-002**: At every stage, the review finds at least half of the planted critical and high defects
 - **SC-003**: At least 75% of critical and high findings are judged valid by the developer
 - **SC-004**: At least 90% of findings fall within the stage's focus areas
-- **SC-005**: The second reviewer is kept only if it adds at least 10 percentage points more planted critical and high defects than running the first reviewer twice
+- **SC-005**: Withdrawn, with FR-011
 - **SC-006**: A developer gets the report for a typical feature document and its reference material within 8 minutes in at least 90% of the evaluation runs, counting failed reviews as misses
 - **SC-007**: No review exceeds its limits on time, lookups or text, and no review that reaches one loses findings it had already made
 - **SC-008**: A developer can tell from the verdict and blocking findings alone, in under 1 minute, whether to move to the next stage
@@ -285,6 +270,7 @@ The general-purpose review is the existing analysis tool, with the same model an
 ## Out of Scope
 
 - Debate, voting, or merging of findings by a model
+- A second reviewer in the same request. For another view, review again with a different named model
 - Lookups in multi-model panels and debates
 - Letting a reviewer change files, run commands or use the web
 - Generating or rewriting specifications, plans or task lists

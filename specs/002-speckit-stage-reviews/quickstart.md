@@ -17,7 +17,7 @@ One strong model from another company reads the document with its reference mate
 ## Adjust one review
 
 - Different model: "review it with gemini-4-neon"
-- Expensive to get wrong: "get a second opinion"
+- Expensive to get wrong: review it, then "review it again with gemini-4-neon"
 - Keep other files private: "review it without opening other files"
 - After revising: "re-review and check the earlier findings"
 

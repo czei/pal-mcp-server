@@ -17,8 +17,6 @@
 
 **User prompt**: the document under review, the reference material, missing and omitted files, the optional focus note, and earlier findings to re-check.
 
-With a second opinion, both reviewers get the same first request. Neither is told about the other.
-
 **Severity for documents**
 
 - `critical`: following this document would build the wrong thing, lose data or open a security hole

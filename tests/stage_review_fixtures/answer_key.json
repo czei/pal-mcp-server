@@ -1,0 +1,695 @@
+{
+  "note": "Each defect is a passage of project/ and what replaces it. The edits build the test documents.",
+  "defects": [
+    {
+      "id": "S01",
+      "stage": "spec",
+      "severity": "high",
+      "focus_area": "completeness",
+      "why": "Nothing says what happens to a hold that is not collected in time, or who gets the book next.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": " from the moment it became ready. If the book has not been checked out to the member by then, the hold MUST expire, the member MUST be told by email, and the next waiting hold MUST become ready",
+          "after": " from the moment it became ready"
+        },
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "\n4. **Given** a ready hold that was not collected within 3 days, **When** the 3 days end, **Then** the hold expires, its member is told, and the next hold in the queue becomes ready",
+          "after": ""
+        }
+      ]
+    },
+    {
+      "id": "S02",
+      "stage": "spec",
+      "severity": "high",
+      "focus_area": "consistency",
+      "why": "The scenario allows 10 active holds, FR-004 allows 5.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "a member with 5 active holds",
+          "after": "a member with 10 active holds"
+        }
+      ]
+    },
+    {
+      "id": "S03",
+      "stage": "spec",
+      "severity": "critical",
+      "focus_area": "consistency",
+      "why": "Showing members who else is waiting breaks the constitution's reader privacy rule.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "A member MUST NOT be able to find out who else is waiting for a book. They see only their own place in the queue",
+          "after": "A member MUST be able to see the names of everyone ahead of them in the queue, so that they can ask to go first"
+        }
+      ]
+    },
+    {
+      "id": "S04",
+      "stage": "spec",
+      "severity": "high",
+      "focus_area": "testability",
+      "why": "\"Easy\" cannot be measured.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "In a test with 5 members who have not seen the feature, at least 4 place a hold within 1 minute without help",
+          "after": "Members find it easy to place a hold"
+        }
+      ]
+    },
+    {
+      "id": "S05",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "testability",
+      "why": "\"Promptly\" cannot be verified.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "its member MUST be sent an email within 15 minutes",
+          "after": "its member MUST be sent an email promptly"
+        }
+      ]
+    },
+    {
+      "id": "S06",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "completeness",
+      "why": "An open question was left in the document.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "Days are counted as 72 hours, including days on which the library is closed. Staff accepted this for the first version.",
+          "after": "Days are counted as 72 hours. [NEEDS CLARIFICATION: do days on which the library is closed count?]"
+        }
+      ]
+    },
+    {
+      "id": "S07",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "consistency",
+      "why": "Ratings and reviews were not asked for and have nothing to do with holds.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "which cancels all its active holds and tells each member by email",
+          "after": "which cancels all its active holds and tells each member by email\n- **FR-015**: A member MUST be able to rate a returned book and write a short review of it"
+        }
+      ]
+    },
+    {
+      "id": "S08",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "completeness",
+      "why": "\"Priority members\" is not defined anywhere.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "Holds on a book MUST be served in the order in which they were placed",
+          "after": "Holds on a book MUST be served in the order in which they were placed, with priority members first"
+        }
+      ]
+    },
+    {
+      "id": "S09",
+      "stage": "spec",
+      "severity": "high",
+      "focus_area": "consistency",
+      "why": "Keeping records forever breaks the constitution's limit of 12 months.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "A record of a hold MUST be deleted 12 months after the hold was fulfilled, cancelled or expired, and an email about a hold 12 months after it was sent",
+          "after": "A record of every hold MUST be kept permanently, so that the library can report on demand"
+        }
+      ]
+    },
+    {
+      "id": "S10",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "testability",
+      "why": "The scenario does not say what the correct outcome is.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "**Then** the next hold in the queue becomes ready, or the book is available if nobody else is waiting",
+          "after": "**Then** the system handles it correctly"
+        }
+      ]
+    },
+    {
+      "id": "S11",
+      "stage": "spec",
+      "severity": "high",
+      "focus_area": "consistency",
+      "why": "The story gives members 7 days to collect, FR-009 gives them 3.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "gets an email and has 3 days to collect it",
+          "after": "gets an email and has 7 days to collect it"
+        }
+      ]
+    },
+    {
+      "id": "S12",
+      "stage": "spec",
+      "severity": "medium",
+      "focus_area": "completeness",
+      "why": "Nothing says what happens when the email cannot be delivered.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/spec.md",
+          "before": "- **The email cannot be delivered**: the hold is still ready and the 3 days still run. The desk page marks the member as not reached, so that staff can phone them.\n",
+          "after": ""
+        }
+      ]
+    },
+    {
+      "id": "P01",
+      "stage": "plan",
+      "severity": "critical",
+      "focus_area": "security_data",
+      "why": "Building SQL from request values allows injection and breaks Principle I.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "when a page is shown (FR-003, FR-005), so nothing",
+          "after": "when a page is shown (FR-003, FR-005). The counting query is put together as text from the book ID and the sort order in the request, because SQLite cannot bind a sort order. This way nothing"
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "architecture_fit",
+      "why": "FR-014 (removing a book from lending) is not addressed.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "- `remove_book(book_id)` cancels all active holds of a book and queues an email to each member (FR-014).\n",
+          "after": ""
+        },
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "| `POST /desk/books/<id>/remove` | Staff | Remove the book from lending (FR-014) |\n",
+          "after": ""
+        }
+      ]
+    },
+    {
+      "id": "P03",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "risk_sequencing",
+      "why": "The rules and the lending code use the holds table two steps before it is created.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "1. **Migration**: the `holds` table, with its",
+          "after": "1. **Rules**: `holds.py`, not yet called from anywhere.\n2. **Lending**: the changes to `return_book()` and `check_out()`. With no holds in the table, they behave as before.\n3. **Migration**: the `holds` table, with its"
+        },
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "2. **Rules**: `holds.py`, not yet called from anywhere.\n3. **Lending**: the changes to `return_book()` and `check_out()`. With no holds in the table, they behave as before.\n4. **Jobs**",
+          "after": "4. **Jobs**"
+        }
+      ]
+    },
+    {
+      "id": "P04",
+      "stage": "plan",
+      "severity": "critical",
+      "focus_area": "security_data",
+      "why": "Any member could read the names of everyone waiting, which breaks FR-012 and Principle III.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "| `GET /desk/books/<id>/queue` | Staff |",
+          "after": "| `GET /desk/books/<id>/queue` | Signed-in member |"
+        }
+      ]
+    },
+    {
+      "id": "P05",
+      "stage": "plan",
+      "severity": "medium",
+      "focus_area": "architecture_fit",
+      "why": "The data model stores the place in the queue, the plan says it is not stored.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/data-model.md",
+          "before": "| `placed_at` | TEXT | UTC |\n",
+          "after": "| `placed_at` | TEXT | UTC |\n| `position` | INTEGER | Place in the queue. Renumbered when a hold is cancelled |\n"
+        }
+      ]
+    },
+    {
+      "id": "P06",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "risk_sequencing",
+      "why": "Principle IV requires a script that undoes every migration.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "undo script. Test both on a copy of the database.",
+          "after": "indexes. A new table cannot break anything, so there is no script to undo it."
+        }
+      ]
+    },
+    {
+      "id": "P07",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "architecture_fit",
+      "why": "A new service and library, without the approval that Principle V requires.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "**Dependencies**: None new",
+          "after": "**Dependencies**: Redis and redis-py, for the order of the queues"
+        }
+      ]
+    },
+    {
+      "id": "P08",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "risk_sequencing",
+      "why": "Without a transaction, two requests at once can make two holds ready or lose one.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "Each of these functions does all its reading and writing inside one `db.transaction()`. That function takes SQLite's write lock at the start, so two requests cannot both act on the same state. This settles two members placing a hold at the same moment, and a cancellation that crosses with an expiry.",
+          "after": "Each of these functions reads what it needs and then writes, one statement at a time. With 100 active holds, two requests at the same moment are too rare to plan for."
+        }
+      ]
+    },
+    {
+      "id": "P09",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "security_data",
+      "why": "Principle III forbids email addresses and titles in logs.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "is logged with the hold ID, book ID and new state. Names, email addresses and titles are never logged.",
+          "after": "is logged with the member's email address, the title and the new state, so that staff can answer questions."
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "architecture_fit",
+      "why": "FR-009 says 3 days (72 hours).",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "sets `kept_until` to 72 hours from now",
+          "after": "sets `kept_until` to 5 days from now"
+        }
+      ]
+    },
+    {
+      "id": "P11",
+      "stage": "plan",
+      "severity": "medium",
+      "focus_area": "architecture_fit",
+      "why": "Principle VI requires UTC.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "All times are stored in UTC",
+          "after": "Times are stored in the library's time zone, as members see them"
+        }
+      ]
+    },
+    {
+      "id": "P12",
+      "stage": "plan",
+      "severity": "critical",
+      "focus_area": "security_data",
+      "why": "current_member() only says who is signed in. Any member could cancel anyone's hold.",
+      "unlisted_file": "src/library/auth.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "The cancel page also compares the hold's `member_id` with the signed-in member, and answers \"not found\" if they differ, so that it does not reveal that the hold exists (FR-012).",
+          "after": "That function also checks that the hold in the address belongs to the signed-in member, so the cancel page needs no check of its own (FR-012)."
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "risk_sequencing",
+      "why": "mail.send() tries once and raises an error. Only the outbox tries again, so a short failure loses the email.",
+      "unlisted_file": "src/library/mail.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "the existing `mail.queue()`, which stores the message in the `outbox` table. The existing job sends what is in the outbox every minute and tries again when sending fails, so a short failure",
+          "after": "the existing `mail.send()`. It tries again by itself when sending fails, up to 5 times, so a short failure"
+        }
+      ]
+    },
+    {
+      "id": "P14",
+      "stage": "plan",
+      "severity": "high",
+      "focus_area": "architecture_fit",
+      "why": "run_every() repeats a job for as long as the process lives. One job per hold would pile up and never stop.",
+      "unlisted_file": "src/library/jobs.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "- `holds.expire_old`, every 10 minutes\n",
+          "after": "- `holds.expire_old`, once for each hold when it becomes ready, 72 hours later. `run_every()` drops a job after it has run\n"
+        }
+      ]
+    },
+    {
+      "id": "P15",
+      "stage": "plan",
+      "severity": "medium",
+      "focus_area": "architecture_fit",
+      "why": "return_book() returns nothing.",
+      "unlisted_file": "src/library/loans.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/plan.md",
+          "before": "Both changes are made inside the transaction that those functions already open.",
+          "after": "Both changes are made inside the transaction that those functions already open. `return_book()` gives back the loan that ended, and the pages use its title and due date."
+        }
+      ]
+    },
+    {
+      "id": "T01",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "traceability",
+      "why": "FR-006 (cancelling a hold) has no task.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "Write tests for cancelling in tests/test_holds_cancel.py: waiting and ready holds (FR-006), another member's hold, a removed book (FR-014) and a closed account",
+          "after": "Write tests in tests/test_holds_end.py for a removed book (FR-014) and a closed account"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "Implement `cancel()`, `remove_book()` and `close_account()`",
+          "after": "Implement `remove_book()` and `close_account()`"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "the holds page with place and time (FR-005), cancelling, \"not found\" for another member's hold (FR-012), and",
+          "after": "the holds page with place and time (FR-005) that shows nobody else (FR-012), and"
+        }
+      ]
+    },
+    {
+      "id": "T02",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "traceability",
+      "why": "The plan promises a script that undoes the migration. No task creates it.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "delete_task": "T003",
+          "depend_instead_on": "T002"
+        }
+      ]
+    },
+    {
+      "id": "T03",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "traceability",
+      "why": "A dark theme traces to no requirement, plan commitment or quality check.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T023 Run",
+          "after": "- [ ] T901 Add a dark theme for all pages in src/library/theme.py\n- [ ] T023 Run"
+        }
+      ]
+    },
+    {
+      "id": "T04",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "ordering_parallelism",
+      "why": "Both tasks are marked parallel and change src/library/hold_pages.py.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T020 Implement",
+          "after": "- [ ] T020 [P] Implement"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T021 Implement the staff pages in src/library/hold_pages.py (depends on T019, T020)",
+          "after": "- [ ] T021 [P] Implement the staff pages in src/library/hold_pages.py (depends on T019)"
+        }
+      ]
+    },
+    {
+      "id": "T05",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "ordering_parallelism",
+      "why": "The rollback practice removes the table from the test database while staff are trying the feature on it.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T024 Staff",
+          "after": "- [ ] T024 [P] Staff"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T025 Practice",
+          "after": "- [ ] T025 [P] Practice"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "trial.md (depends on T024)",
+          "after": "trial.md (depends on T023)"
+        }
+      ]
+    },
+    {
+      "id": "T06",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "ordering_parallelism",
+      "why": "The lending tests and code need HOLDS_ENABLED, which is only added two phases later.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T013 Add the setting `HOLDS_ENABLED`, off by default, in src/library/settings.py\n",
+          "after": ""
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "(depends on T011, T013)",
+          "after": "(depends on T011)"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T022 Call",
+          "after": "- [ ] T902 Add the setting `HOLDS_ENABLED`, off by default, in src/library/settings.py\n- [ ] T022 Call"
+        }
+      ]
+    },
+    {
+      "id": "T07",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "decomposition",
+      "why": "Too vague: it does not say what to report or where.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "Add the query for SC-002 to docs/reports.md",
+          "after": "Take care of reporting"
+        }
+      ]
+    },
+    {
+      "id": "T08",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "decomposition",
+      "why": "Far too large: four separate areas in one task.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "Change `return_book()` and `check_out()` in src/library/loans.py, inside the transaction they already open",
+          "after": "Make lending, accounts, the desk page and the emails work with holds, across src/library"
+        }
+      ]
+    },
+    {
+      "id": "T09",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "ordering_parallelism",
+      "why": "Two tasks are marked parallel but do not say which files they change, so it cannot be checked.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "becoming ready and expiring in tests/test_holds_ready.py: order",
+          "after": "becoming ready and expiring: order"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "Write tests for deleting holds and emails after 12 months in tests/test_holds_delete.py (FR-013)",
+          "after": "Write tests for deleting holds and emails after 12 months (FR-013)"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "traceability",
+      "why": "The plan's logging rules, and the constitution's ban on names in logs, have no task.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "delete_task": "T012",
+          "depend_instead_on": "T011"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "ordering_parallelism",
+      "why": "Principle II requires the tests before the code.",
+      "unlisted_file": null,
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T016 Write tests in tests/test_holds_jobs.py that both jobs are registered, with their intervals (depends on T011)\n- [ ] T017 Register `expire_old` every 10 minutes and `delete_old_records` every 24 hours in src/library/jobs.py (depends on T016)",
+          "after": "- [ ] T017 Register `expire_old` every 10 minutes and `delete_old_records` every 24 hours in src/library/jobs.py (depends on T011)\n- [ ] T016 Write tests in tests/test_holds_jobs.py that both jobs are registered, with their intervals (depends on T017)"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "ordering_parallelism",
+      "why": "There is no config.toml. Settings are read from the environment in src/library/settings.py.",
+      "unlisted_file": "src/library/settings.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "off by default, in src/library/settings.py",
+          "after": "off by default, beside the other settings in config.toml"
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "decomposition",
+      "why": "There is no members.py. Accounts are closed in src/library/accounts.py.",
+      "unlisted_file": "src/library/accounts.py",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "when a member closes their account, in src/library/accounts.py",
+          "after": "when a member closes their account, in `close_member()` in src/library/members.py"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "stage": "tasks",
+      "severity": "high",
+      "focus_area": "ordering_parallelism",
+      "why": "Migration 0002 already exists (0002_outbox.sql), so the order of the two is undefined.",
+      "unlisted_file": "migrations/0002_outbox.sql",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "in migrations/0003_holds.sql (depends",
+          "after": "in migrations/0002_holds.sql (depends"
+        },
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "then run migrations/0003_holds.down.sql",
+          "after": "then run migrations/0002_holds.down.sql"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "stage": "tasks",
+      "severity": "medium",
+      "focus_area": "decomposition",
+      "why": "members.phone already exists, so this migration fails.",
+      "unlisted_file": "migrations/0001_initial.sql",
+      "edits": [
+        {
+          "file": "specs/001-book-holds/tasks.md",
+          "before": "- [ ] T018 Write",
+          "after": "- [ ] T903 Add a `phone` column to `members` in migrations/0004_member_phone.sql, so that staff can phone a member the email did not reach (depends on T015)\n- [ ] T018 Write"
+        }
+      ]
+    }
+  ]
+}

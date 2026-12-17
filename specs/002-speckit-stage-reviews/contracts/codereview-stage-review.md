@@ -8,7 +8,6 @@ When the target resolves to `code`, nothing changes except that a single outside
 |-----------|------|---------|---------|
 | `review_target` | `code`, `spec`, `plan`, `tasks` | inferred | What is under review |
 | `primary_document` | absolute path | inferred | The one document under review |
-| `second_opinion` | boolean | false | Add an independent reviewer from a third company |
 | `prior_findings` | array of `{id, problem}`, with optional `severity` and `location` | none | Earlier findings to re-check |
 | `allow_lookups` | boolean | true | Let the reviewer open project files that were not listed |
 | `author_family` | string | `anthropic` | Company whose model wrote the document |
@@ -44,7 +43,7 @@ To force a code review of a lone `spec.md`, send `review_target: "code"`.
 1. A model the user named. If it is from the author's family, or its family is unknown, the report says the review is not independent. It has no fallback, because the user chose which company sees the document
 2. Otherwise the first available model in `STAGE_REVIEW_MODELS` known to be from another family
 
-A second opinion uses the next available model known to be from a third family. If there is none, the report says so and the single review stands. Both reviewers start from the same files, chosen to fit the smaller of their context windows, and each follows its own hunches. A reviewer may fall back only to a family that neither the author nor the other reviewer uses. Otherwise it fails and the other review stands.
+For a second opinion, review again and name a model from another company.
 
 ## Following hunches
 
@@ -83,7 +82,7 @@ The first answer:
 
 Later answers: after a malformed answer, a provider error or a timeout, the review ends with the findings from the last good answer. The report says it stopped early and names the checks left open. Nothing is retried, and no other model takes over partway.
 
-A model with no API key is skipped without counting as a request. With a second opinion, one reviewer's failure never discards the other's review. A fallback sends the same files to another provider.
+A model with no API key is skipped without counting as a request. A fallback sends the same files to another provider.
 
 ## Example
 
@@ -106,7 +105,7 @@ A model with no API key is skipped without counting as a request. With a second 
 Markdown, in this order. Empty sections are left out.
 
 1. **Verdict**: `READY`, `NEEDS REVISION` or `NOT REVIEWED`, the reviewer's name, any independence note, and the blocking findings in one sentence each
-2. **Findings** by severity: location, focus area, problem, remedy. With a second opinion, one list per reviewer
+2. **Findings** by severity: location, focus area, problem, remedy.
 3. **Withdrawn findings**, with reasons
 4. **Coverage gaps** by requirement ID or heading (plan and tasks)
 5. **Checks not performed**, and material not seen

@@ -23,6 +23,9 @@ parent_dir = Path(__file__).resolve().parent.parent
 if str(parent_dir) not in sys.path:
     sys.path.insert(0, str(parent_dir))
 
+# A made-up project that reviewers are tested on. Its own tests are not ours
+collect_ignore = ["stage_review_fixtures"]
+
 import utils.env as env_config  # noqa: E402
 
 # Ensure tests operate with runtime environment rather than .env overrides during imports

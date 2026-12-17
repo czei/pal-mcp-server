@@ -5,7 +5,7 @@
 
 **Tests**: Included, because the plan lists the cases each step must prove. In each phase, write the tests first and see them fail. T005 is the exception: it pins today's behavior, so it must pass before anything changes.
 
-**Organization**: One phase per user story, in build order. That differs from priority order in two places. The second opinion (US7, P3) comes before the evaluation (US6, P2), which measures it. The automatic gates (US5, P2) come after the evaluation, so they never rely on unmeasured reviews.
+**Organization**: One phase per user story, in build order. The automatic gates (US5) come after the evaluation (US6), so they never rely on unmeasured reviews.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -75,7 +75,7 @@
 - [X] T028 [US1] In `server.py`, set `arguments["_model_was_auto"]` when the caller sent `auto` or no model, before a default is filled in, so the tool can tell an automatic choice from a named one. Discard any value the caller sends for it (depends on T027)
 - [X] T029 [US1] Restart Claude Code and review `specs/001-multi-model-agent-teams/spec.md` with the real model. Check the report against the contract, note the time and tokens, and fix anything that does not match (one paid call)
 
-**Checkpoint**: Specification reviews work on request. Not released until Phase 9.
+**Checkpoint**: Specification reviews work on request. Not released until Phase 8.
 
 ---
 
@@ -148,99 +148,85 @@
 
 ---
 
-## Phase 8: User Story 7 - Ask for a Second Opinion (P3)
+## Phase 8: User Story 6 - Know Whether the Reviews Earn Their Cost (P2)
 
-**Goal**: A second reviewer from a third company reviews independently.
-
-**Independent Test**: Ask for a second opinion. Two companies' models each return a full review, and neither was shown the other's.
-
-- [ ] T048 [P] [US7] Write `tests/test_stage_review_second_opinion.py`: two families, neither the author's; identical first prompts; neither sees the other's answers or lookups; a blocking finding from either one blocks; one failing leaves the other intact and says so; no third family available leaves a single review and says so; when the first reviewer fails and the only fallback is already the second reviewer, that fallback is not used and one review is returned
-- [ ] T049 [US7] Add `second_opinion` to `tools/codereview.py` and `tools/stage_review/reviewer.py`: run both at once, sharing the deadline, with separate lookup sessions and material chosen to fit the smaller context window. A reviewer may fall back only to a family that neither the author nor the other reviewer uses, and only if the same material fits; otherwise it fails and the other review stands (depends on T047)
-- [ ] T050 [US7] Show one findings list per reviewer in `tools/stage_review/report.py`, with IDs `A1` and `B1` (depends on T049)
-
----
-
-## Phase 9: User Story 6 - Know Whether the Reviews Earn Their Cost (P2)
-
-**Goal**: The project's own numbers decide the default reviewer, the limits and whether the second opinion stays.
+**Goal**: The project's own numbers decide the default reviewer, and the limits.
 
 **Independent Test**: Run the comparison on the test set. It reports defects found, valid and invalid findings, cost and time for each setup.
 
 ### Test set and rules, committed before any run
 
-- [ ] T051 [P] [US6] Create `tests/stage_review_fixtures/spec-defects/` and `spec-clean/`: a specification with at least 10 planted defects across its three focus areas, at least 4 of them critical or high, and one with none
-- [ ] T052 [P] [US6] Create `tests/stage_review_fixtures/plan-defects/` and `plan-clean/`, each a small project with a specification, constitution, plan and source. Plant at least 10 defects across the three focus areas, at least 4 of them critical or high, plus at least 4 that only an unlisted source file reveals. Include conflicts with the specification, the constitution, a design document and the source
-- [ ] T053 [P] [US6] Create `tests/stage_review_fixtures/tasks-defects/` and `tasks-clean/` in the same way, including a gap against the specification, a gap against the plan, an orphan task, parallel tasks that share a file, that depend on each other and that name no files, and a legitimate quality task that must not be flagged
-- [ ] T054 [US6] Write `tests/stage_review_fixtures/answer_key.json` (ID, stage, severity, focus area, location, whether it needs an unlisted file) and `tests/stage_review_fixtures/SCORING.md`: how findings match defects, when a finding is valid, and what counts as a tie. A tie on SC-001 passes only where the general-purpose review found every defect (depends on T051, T052, T053)
-- [ ] T055 [US6] The user reads the test set, answer key and scoring rules and confirms or corrects them. Commit all three before T059 (depends on T054)
+- [X] T048 [US6] Create the base project in `tests/stage_review_fixtures/project/`: constitution, specification, plan, data model, task list and source, with no known defects. Keep pytest from collecting it, in `tests/conftest.py`
+- [X] T049 [US6] Write `tests/stage_review_fixtures/answer_key.json`. For each stage, at least 10 planted defects across its three focus areas, at least 4 of them critical or high; for plan and tasks, at least 4 more that only an unlisted file reveals. Each has an ID, severity, focus area, file, the passage before and after, why it is a defect, and whether it needs an unlisted file. Include the cases named in `plan.md`, and a legitimate quality task that must not be flagged (depends on T048)
+- [X] T050 [US6] Write `tests/stage_review_fixtures/SCORING.md`: how findings match defects, when a finding is valid, and what counts as a tie. A tie on SC-001 passes only where the general-purpose review found every defect (depends on T049)
+- [ ] T051 [US6] The user reads the planted defects and scoring rules and confirms or corrects them, before T055 (depends on T050)
 
 ### Evaluation script
 
-- [ ] T056 [US6] Write `tests/test_evaluate_stage_reviews.py` with a mocked reviewer: projects are copied to a temporary folder outside the repository, put under git there, and contain no answer key; paid runs need `--run`; results are blinded; scores, averages and spread come out right for a small hand-made example
-- [ ] T057 [US6] In `scripts/evaluate_stage_reviews.py`, implement `prepare` (copy projects out), and `run` (reviews each document with each setup in research R-007, saves results outside git, and prints a cost estimate and stops unless `--run` is given). Save `first_findings` separately. Reuse runs where the design allows: the first reviewer runs 6 times, giving 3 pairs for "run twice"; the second reviewer and the stronger model run on their own and are combined afterwards (depends on T054, T056)
-- [ ] T058 [US6] In `scripts/evaluate_stage_reviews.py`, implement `score` (shows findings in random order without naming the setup, and records the user's match or valid/invalid judgment) and `summary` (SC-001 to SC-006, SC-010 and SC-011, with averages, spread and ties) (depends on T057)
+- [X] T052 [US6] Write `tests/test_evaluate_stage_reviews.py` with mocked models: every planted passage occurs exactly once in the base project; built projects are outside the repository, under git, hold only what exists at that stage and contain no answer key; nothing paid runs without `--run`; finished runs are not repeated; the judge and the user never see the setup; counts, averages and spread come out right for a small hand-made example
+- [X] T053 [US6] In `scripts/evaluate_stage_reviews.py`, implement `prepare` (build the projects), `key` (print the planted defects to read) and `run` (the setups in research R-007, with an estimate first). Record usage on each `Review` in `tools/stage_review/` (depends on T049, T052)
+- [X] T054 [US6] In `scripts/evaluate_stage_reviews.py`, implement `match` (the judge model), `score` (the user's judgment of distinct claims and a sample of matches) and `summary` (SC-001 to SC-004, SC-006, SC-010 and SC-011, with averages, spread and ties, how steady the severities are, and how often clean documents are blocked) (depends on T053)
 
 ### Measure and decide
 
-- [ ] T059 [US6] Show the user the cost estimate and get approval, then run every setup at least three times per document: about 90 reviews, each with up to 6 further calls for lookups, at most roughly $170 (depends on T055, T058)
-- [ ] T060 [US6] The user scores the findings with the `score` command (depends on T059)
-- [ ] T061 [US6] Record the results in `specs/002-speckit-stage-reviews/evaluation.md`, including any criterion missed. If SC-001 to SC-004, SC-010 or SC-011 fails, stop and take it to the user before Phase 10 (depends on T060)
-- [ ] T062 [US6] With the user, set the default reviewers, time limit and lookup limits in `config.py` and `.env.example` from the results, and correct SC-006 in `spec.md` if the estimate was wrong (depends on T061)
-- [ ] T063 [US6] If the second opinion fails SC-005, remove it from the code, tests, contracts and docs (depends on T061)
-- [ ] T064 [US6] Time the user deciding from 6 verdicts, two per outcome, whether to move on. Each should take under 1 minute (SC-008). Record it in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T061)
+- [ ] T055 [US6] Show the user the cost estimate and get approval, then run every setup at least three times per document: about 75 reviews (depends on T051, T054)
+- [ ] T056 [US6] Run `match`, then the user scores with the `score` command (depends on T055)
+- [ ] T057 [US6] Record the results in `specs/002-speckit-stage-reviews/evaluation.md`, including any criterion missed. If SC-001 to SC-004, SC-010 or SC-011 fails, stop and take it to the user before Phase 9 (depends on T056)
+- [ ] T058 [US6] With the user, set the default reviewers, time limit and lookup limits in `config.py` and `.env.example` from the results, and correct SC-006 in `spec.md` if the estimate was wrong (depends on T057)
+- [ ] T059 [US6] Time the user deciding from 6 verdicts, two per outcome, whether to move on. Each should take under 1 minute (SC-008). Record it in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T057)
 
 **Checkpoint**: The defaults rest on measurements. The reviews can be released.
 
 ---
 
-## Phase 10: User Story 5 - Reviews Happen Automatically at Each Stage (P2)
+## Phase 9: User Story 5 - Reviews Happen Automatically at Each Stage (P2)
 
 **Goal**: Finishing a specification, plan or task list triggers its review.
 
 **Independent Test**: Complete each stage in a project with the gates on. The matching review runs each time without being asked for.
 
-- [ ] T065 [US5] Copy `~/.claude/skills/speckit-pal-review/SKILL.md` unchanged to `integrations/speckit-pal-review/SKILL.md` and commit it alone, so there is a version to roll back to
-- [ ] T066 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T062, T065)
-- [ ] T067 [US5] Update the caller instructions in `server.py`: for Spec Kit documents use `codereview`, always name the target, and do not use `planner` as a review (depends on T062)
-- [ ] T068 [US5] With the user's approval, install the new skill to `~/.claude/skills/speckit-pal-review/SKILL.md` and restart Claude Code (depends on T066, T067)
-- [ ] T069 [US5] In a throwaway Spec Kit project, run all three stages, then each gate case: a blocking finding, a rejected finding, NOT REVIEWED, a document or reference changed during review, a missing reference, READY from a reviewer that is not independent, blocking findings fixed after the review, and a review that moves to the background. The gate must never present an unreviewed version as passed. Record the results in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T068)
+- [ ] T060 [US5] Copy `~/.claude/skills/speckit-pal-review/SKILL.md` unchanged to `integrations/speckit-pal-review/SKILL.md` and commit it alone, so there is a version to roll back to
+- [ ] T061 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T058, T060)
+- [ ] T062 [US5] Update the caller instructions in `server.py`: for Spec Kit documents use `codereview`, always name the target, and do not use `planner` as a review (depends on T058)
+- [ ] T063 [US5] With the user's approval, install the new skill to `~/.claude/skills/speckit-pal-review/SKILL.md` and restart Claude Code (depends on T061, T062)
+- [ ] T064 [US5] In a throwaway Spec Kit project, run all three stages, then each gate case: a blocking finding, a rejected finding, NOT REVIEWED, a document or reference changed during review, a missing reference, READY from a reviewer that is not independent, blocking findings fixed after the review, and a review that moves to the background. The gate must never present an unreviewed version as passed. Record the results in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T063)
 
 ---
 
-## Phase 11: User Story 4, continued - Lookups in Code Review (FR-035)
+## Phase 10: User Story 4, continued - Lookups in Code Review (FR-035)
 
 **Goal**: A code review by one outside reviewer can open files that were not listed.
 
 **Independent Test**: Review a file that misuses a function defined in an unlisted file. The reviewer opens it and reports the misuse.
 
-- [ ] T070 [P] [US4] Write `tests/test_codereview_lookups.py`: one reviewer opens an unlisted file; the result holds the final review and the one from before lookups; a failure partway returns the last good review; `allow_lookups: false`, and files from more than one project, open nothing; multi-model and debate reviews are unchanged
-- [ ] T071 [US4] In `systemprompts/codereview_prompt.py`, add a second version of the prompt for single-reviewer reviews, where only the "IF MORE INFORMATION IS NEEDED" section changes, to the lookup instructions from messages. Panels keep today's text. Update the pinned prompt in `tests/test_codereview_unchanged.py` (depends on T070)
-- [ ] T072 [US4] In `tools/codereview.py`, override `_call_expert_analysis`, which only single-reviewer reviews use. It sends the new prompt, takes the trailing `lookups` block off each answer, and runs the rounds with a `LookupSession` from `tools/project_lookup/lookup.py`, with the same limits, and list files opened and refused in the result. Add `allow_lookups` support for code reviews. Commit with T071, since neither works alone (depends on T071)
+- [ ] T065 [P] [US4] Write `tests/test_codereview_lookups.py`: one reviewer opens an unlisted file; the result holds the final review and the one from before lookups; a failure partway returns the last good review; `allow_lookups: false`, and files from more than one project, open nothing; multi-model and debate reviews are unchanged
+- [ ] T066 [US4] In `systemprompts/codereview_prompt.py`, add a second version of the prompt for single-reviewer reviews, where only the "IF MORE INFORMATION IS NEEDED" section changes, to the lookup instructions from messages. Panels keep today's text. Update the pinned prompt in `tests/test_codereview_unchanged.py` (depends on T065)
+- [ ] T067 [US4] In `tools/codereview.py`, override `_call_expert_analysis`, which only single-reviewer reviews use. It sends the new prompt, takes the trailing `lookups` block off each answer, and runs the rounds with a `LookupSession` from `tools/project_lookup/lookup.py`, with the same limits, and list files opened and refused in the result. Add `allow_lookups` support for code reviews. Commit with T066, since neither works alone (depends on T066)
 
 ---
 
-## Phase 12: Polish
+## Phase 11: Polish
 
-- [ ] T073 [P] Update `docs/tools/codereview.md`: document reviews, new parameters, lookups and what they refuse, limits, and the privacy note that opened files go to the reviewer's provider
-- [ ] T074 [P] Add `simulator_tests/test_stage_review_validation.py` and register it in `simulator_tests/__init__.py`. Through the real MCP server with a low-cost model, review a short specification with one planted contradiction, and check for a verdict, the finding, the JSON record and one log line per request. Then review code with `spec.md` attached, and check that it stays a code review
-- [ ] T075 Follow `specs/002-speckit-stage-reviews/quickstart.md` from start to finish and correct whatever does not match (depends on T073)
-- [ ] T076 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick`. All must pass before merging (depends on all tasks above)
+- [ ] T068 [P] Update `docs/tools/codereview.md`: document reviews, new parameters, lookups and what they refuse, limits, and the privacy note that opened files go to the reviewer's provider
+- [ ] T069 [P] Add `simulator_tests/test_stage_review_validation.py` and register it in `simulator_tests/__init__.py`. Through the real MCP server with a low-cost model, review a short specification with one planted contradiction, and check for a verdict, the finding, the JSON record and one log line per request. Then review code with `spec.md` attached, and check that it stays a code review
+- [ ] T070 Follow `specs/002-speckit-stage-reviews/quickstart.md` from start to finish and correct whatever does not match (depends on T068)
+- [ ] T071 Run `./code_quality_checks.sh`, `./run_integration_tests.sh` and `python communication_simulator_test.py --quick`. All must pass before merging (depends on all tasks above)
 
 ---
 
 ## Dependencies & Execution Order
 
 ```text
-Setup → Foundational → US1 → US4 → US2 → US3 → Re-reviews → US7 → US6 → US5 → US4 in code review → Polish
+Setup → Foundational → US1 → US4 → US2 → US3 → Re-reviews → US6 → US5 → US4 in code review → Polish
 ```
 
 - **US1** is needed by every later phase: it builds the review the others extend.
 - **US2 and US3** add to the same two files, so do them in order.
 - **US4** comes before US2 because checking a plan's claims about code depends on it.
 - **US6** needs everything it measures. **US5** needs its results.
-- **Phase 11** comes last, as in the plan. It changes ordinary code reviews, and it edits `tools/codereview.py`, which Phases 7 to 9 also change.
+- **Phase 10** comes last, as in the plan. It changes ordinary code reviews, and it edits `tools/codereview.py`, which Phase 7 also changes.
 
-**Tasks that need the user**: T055 (confirm the test set), T059 (approve the cost), T060 (score findings), T061 to T064 (decisions and timing), T068 (install the skill).
+**Tasks that need the user**: T051 (confirm the test set), T055 (approve the cost), T056 (score findings), T057 to T059 (decisions and timing), T063 (install the skill).
 
 ## Requirement Coverage
 
@@ -248,18 +234,18 @@ Setup → Foundational → US1 → US4 → US2 → US3 → Re-reviews → US7 �
 |--------------|-------|
 | FR-001 to FR-006 | T005, T015, T017, T020 to T022, T027, T041, T042, T044, T045 |
 | FR-007 to FR-010 | T006, T010, T017, T020, T024, T025, T028 |
-| FR-011 | T048 to T050 |
+| FR-011, SC-005 | Withdrawn |
 | FR-012 to FR-015 | T016, T023, T040 to T045 |
 | FR-016, FR-017 | Done on this branch |
 | FR-018 to FR-023 | T017, T018, T024 to T026, T040, T043. Reviews have no code that writes to the project |
 | FR-024 | T046, T047 |
-| FR-025, FR-026, FR-028 | T065 to T069, with the record from T026 |
+| FR-025, FR-026, FR-028 | T060 to T064, with the record from T026 |
 | FR-027 | T008, T012, T019, T026, T037 |
 | FR-029 to FR-034 | T009, T013, T030 to T039 |
-| FR-035 | T070 to T072 |
-| SC-001 to SC-006, SC-010, SC-011 | T051 to T063 |
+| FR-035 | T065 to T067 |
+| SC-001 to SC-006, SC-010, SC-011 | T048 to T058 |
 | SC-007, SC-012 | T030 to T032 |
-| SC-008, SC-009 | T064; every phase |
+| SC-008, SC-009 | T059; every phase |
 
 ## Parallel Examples
 
@@ -269,15 +255,14 @@ Foundational code:   T010 T011 T012 T013        (after their tests)
 US1 tests:           T015 T016 T017 T018 T019 T020
 US1 start:           T021 T022
 US4 tests:           T030 T031 T032
-US6 test set:        T051 T052 T053
-Polish:              T073 T074
+Polish:              T068 T069
 ```
 
 ## Implementation Strategy
 
 1. **MVP**: Phases 1 to 3. Specification reviews work on request, and T029 tries them on a real document.
 2. **Full reviews**: Phases 4 to 7. All three stages, following hunches and re-reviews.
-3. **Evidence**: Phases 8 and 9. This is the decision point. If SC-001 fails, stop here and decide with the user.
+3. **Evidence**: Phase 8. This is the decision point. If SC-001 fails, stop here and decide with the user.
 4. **Rollout**: Phases 10 to 12.
 
 Commit at each checkpoint.

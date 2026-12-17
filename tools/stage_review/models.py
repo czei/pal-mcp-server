@@ -138,6 +138,7 @@ class Review:
     stopped_early: Optional[str] = None  # Why it ended before the reviewer was done
     error_type: Optional[str] = None  # Set if the review failed
     raw_answer: Optional[str] = None  # Only when the answer could not be read
+    usage: dict[str, int] = field(default_factory=dict)  # Requests, and tokens in and out
     duration_ms: int = 0
 
     @property
