@@ -64,10 +64,21 @@ async def test_only_one_probe_while_half_open():
 @pytest.mark.asyncio
 async def test_a_cancelled_probe_frees_the_slot():
     breaker = await _half_open_breaker(reset_timeout_ms=200)
-    assert await _allowed(breaker)
+    probe = await breaker.check()
     assert not await _allowed(breaker)
-    await breaker.release_probe()
+    await breaker.release_probe(probe)
     assert await _allowed(breaker)
+
+
+@pytest.mark.asyncio
+async def test_cancelling_an_older_call_does_not_free_the_slot():
+    breaker = CircuitBreaker("p", failure_threshold=1, reset_timeout_ms=200)
+    older_call = await breaker.check()  # Allowed while the circuit was closed
+    await breaker.record_failure()
+    await asyncio.sleep(0.21)
+    assert await _allowed(breaker)
+    await breaker.release_probe(older_call)
+    assert not await _allowed(breaker)
 
 
 @pytest.mark.asyncio

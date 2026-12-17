@@ -109,6 +109,10 @@ root_logger.addHandler(stderr_handler)
 # Set root logger level
 root_logger.setLevel(getattr(logging, log_level, logging.INFO))
 
+# At debug level these libraries log whole requests and tool arguments, which carry the user's files
+for _library in ("openai", "httpx", "httpcore", "google_genai", "mcp"):
+    logging.getLogger(_library).setLevel(max(logging.INFO, root_logger.level))
+
 # Add rotating file handler for local log monitoring
 
 try:
@@ -793,6 +797,9 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
     except Exception:
         pass
 
+    # Whether the caller chose a model, noted before any default or earlier conversation fills one in
+    model_was_auto = (arguments.get("model") or "auto").strip().lower() == "auto"
+
     # Handle thread context reconstruction if continuation_id is present
     if "continuation_id" in arguments and arguments["continuation_id"]:
         continuation_id = arguments["continuation_id"]
@@ -882,6 +889,7 @@ async def handle_call_tool(name: str, arguments: dict[str, Any]) -> list[TextCon
         model_context = ModelContext(model_name, model_option)
         arguments["_model_context"] = model_context
         arguments["_resolved_model_name"] = model_name
+        arguments["_model_was_auto"] = model_was_auto
         logger.debug(
             f"Model context created for {model_name} with {model_context.capabilities.context_window} token capacity"
         )

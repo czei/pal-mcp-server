@@ -17,10 +17,10 @@ When the target resolves to `code`, nothing changes except that a single outside
 
 | Parameter | Use |
 |-----------|-----|
-| `relevant_files` | The document and its reference material, as individual files: folders are refused, not expanded. May be left out if `primary_document` is given, which needs a change to the current step 1 check |
+| `relevant_files` | The document and its reference material, as individual files: folders are refused, not expanded. May be left out if `primary_document` is given, which needs a change to the current step 1 check. To supply the original feature request as a file, name it `feature-request.md` or `request.md` |
 | `review_validation_type: internal`, `use_assistant_model: false` | No outside review is wanted: returns `NOT REVIEWED` and sends nothing |
 | `focus_on` | Extra focus note |
-| `model` | `auto`, or no model, uses the configured reviewer; a named model is used as given |
+| `model` | `auto`, or no model, uses the configured reviewer. When `DEFAULT_MODEL` is `auto`, the schema requires a model, so send `auto`; a named model is used as given |
 | `severity_filter` | Filters the displayed list, never the verdict |
 | `step`, `findings` | Required by the schema; not shown to the reviewer |
 | `step_number`, `total_steps`, `next_step_required` | Ignored: a document review runs on the first call |
@@ -41,7 +41,7 @@ To force a code review of a lone `spec.md`, send `review_target: "code"`.
 
 ## Choosing the reviewer
 
-1. A model the user named. If it is from the author's family, or its family is unknown, the report says the review is not independent
+1. A model the user named. If it is from the author's family, or its family is unknown, the report says the review is not independent. It has no fallback, because the user chose which company sees the document
 2. Otherwise the first available model in `STAGE_REVIEW_MODELS` known to be from another family
 
 A second opinion uses the next available model known to be from a third family. If there is none, the report says so and the single review stands. Both reviewers start from the same files, chosen to fit the smaller of their context windows, and each follows its own hunches. A reviewer may fall back only to a family that neither the author nor the other reviewer uses. Otherwise it fails and the other review stands.
@@ -77,8 +77,9 @@ The first answer:
 |---------------|----------------|--------|
 | Usable | None | Reviewed |
 | Malformed | Repair, same model | Reviewed if usable, otherwise this reviewer failed |
-| Provider error | Next configured model, if at least 90 seconds remain | Reviewed by the fallback, otherwise failed |
+| Provider error | Next configured model, if at least 90 seconds remain and no model was named | Reviewed by the fallback, otherwise failed |
 | Timed out | None | This reviewer failed |
+| Longer than the model can take, so not sent | As for a provider error | As for a provider error |
 
 Later answers: after a malformed answer, a provider error or a timeout, the review ends with the findings from the last good answer. The report says it stopped early and names the checks left open. Nothing is retried, and no other model takes over partway.
 
@@ -104,7 +105,7 @@ A model with no API key is skipped without counting as a request. With a second 
 
 Markdown, in this order. Empty sections are left out.
 
-1. **Verdict**: `READY`, `NEEDS REVISION` or `NOT REVIEWED`, the reviewer's name, any independence note, and the blocking findings
+1. **Verdict**: `READY`, `NEEDS REVISION` or `NOT REVIEWED`, the reviewer's name, any independence note, and the blocking findings in one sentence each
 2. **Findings** by severity: location, focus area, problem, remedy. With a second opinion, one list per reviewer
 3. **Withdrawn findings**, with reasons
 4. **Coverage gaps** by requirement ID or heading (plan and tasks)

@@ -242,6 +242,10 @@ class Calculator:
                     process.kill()
                     process.wait()
                 process.stdout.close()
+                try:
+                    process.stdin.close()
+                except BrokenPipeError:
+                    pass
             if timed_out.is_set():
                 raise subprocess.TimeoutExpired(server_cmd, timeout)
             stderr_file.seek(0)

@@ -79,6 +79,6 @@ A code review is prose. The reviewer writes its full review and may end it with 
 
 ## Validation
 
-For the first answer, invalid JSON, a missing field, or an unknown severity or focus area gets one repair request listing the problems. If that fails, the review is "not reviewed" and the raw answer is attached. A later answer that is malformed ends the review with the findings from the last good one.
+For the first answer, invalid JSON, a missing field (other than `quote` and `requirement_ids`), or an unknown severity or focus area gets one repair request listing the problems. If that fails, the review is "not reviewed" and the raw answer is attached. A later answer that is malformed ends the review with the findings from the last good one.
 
 A finding that is missing from a later answer and not listed in `withdrawn` is put back by code.

@@ -57,9 +57,11 @@ class CircuitBreaker:
         """Current circuit state."""
         return self._state
 
-    async def check(self) -> None:
+    async def check(self) -> Optional[float]:
         """
         Check if a call is allowed. Raises if circuit is open.
+
+        Returns a token if this call is the probe, for release_probe(). Otherwise None.
 
         Transitions OPEN → HALF_OPEN if reset timeout has elapsed.
 
@@ -68,7 +70,7 @@ class CircuitBreaker:
         """
         async with self._lock:
             if self._state == CircuitState.CLOSED:
-                return
+                return None
 
             if self._state == CircuitState.OPEN:
                 elapsed_ms = (time.monotonic() - self._last_failure_time) * 1000
@@ -78,7 +80,7 @@ class CircuitBreaker:
                     logger.info(
                         f"Circuit breaker for '{self.provider}' → HALF_OPEN " f"(probing after {elapsed_ms:.0f}ms)"
                     )
-                    return  # Allow probe call
+                    return self._probe_started  # Allow probe call
                 raise ProviderUnavailableError(
                     provider=self.provider,
                     reason=f"Circuit breaker open (resets in " f"{self.reset_timeout_ms - elapsed_ms:.0f}ms)",
@@ -93,11 +95,16 @@ class CircuitBreaker:
                         reason="Circuit breaker half open (another call is testing the provider)",
                     )
             self._probe_started = time.monotonic()
+            return self._probe_started
 
-    async def release_probe(self) -> None:
-        """Free the probe slot when a call was cancelled, without counting success or failure."""
+    async def release_probe(self, token: Optional[float]) -> None:
+        """Free the probe slot when the probe was cancelled, without counting success or failure.
+
+        Does nothing for a call that was not the current probe.
+        """
         async with self._lock:
-            self._probe_started = None
+            if token is not None and token == self._probe_started:
+                self._probe_started = None
 
     async def record_success(self) -> None:
         """Record a successful call. Closes circuit if half-open."""

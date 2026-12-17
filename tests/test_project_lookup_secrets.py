@@ -24,6 +24,8 @@ from tools.project_lookup.access import contains_secret, is_secret_name
         "server.pem",
         "tls.KEY",
         "cert.p12",
+        "site.crt",
+        "push.p8",
         "store.jks",
         "id_rsa",
         "id_ed25519",

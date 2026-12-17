@@ -1,0 +1,231 @@
+"""The verdict, the report and the log of a stage review."""
+
+import json
+import logging
+import re
+import uuid
+from collections import Counter
+from datetime import date
+from pathlib import PurePath
+from typing import Any, Optional
+
+from evaluation.logger import EvaluationLogger
+from tools.stage_review.models import (
+    BLOCKING_SEVERITIES,
+    SEVERITIES,
+    Finding,
+    Review,
+    ReviewMaterial,
+    StageDefinition,
+    StageReviewResult,
+    Verdict,
+)
+
+logger = logging.getLogger(__name__)
+
+_VERDICTS = {
+    "ready": "READY for the next stage",
+    "needs_revision": "NEEDS REVISION",
+    "not_reviewed": "NOT REVIEWED",
+}
+
+_FAILURES = {
+    "timeout": "did not answer in time",
+    "rate_limited": "could not be called because the rate limit was reached",
+    "provider_unavailable": "is failing repeatedly and was not called",
+    "provider_error": "returned an error",
+    "request_too_long": "cannot take a request this long",
+    "malformed_answer": "did not answer in a readable format",
+}
+
+
+def decide_verdict(reviews: list[Review]) -> tuple[Verdict, Optional[str]]:
+    """Apply the fixed rule to the findings. The reviewer's own opinion plays no part."""
+    usable = [review for review in reviews if review.usable]
+    if not usable:
+        return "not_reviewed", " ".join(f"{r.model} {_FAILURES[r.error_type]}." for r in reviews)
+    blocked = any(f.severity in BLOCKING_SEVERITIES for review in usable for f in review.findings)
+    return ("needs_revision" if blocked else "ready"), None
+
+
+def render_report(result: StageReviewResult) -> str:
+    """Markdown for the user. Empty sections are left out."""
+    sections = [_verdict_section(result)]
+    for review in result.reviews:
+        if review.usable:
+            sections.append(_findings_section(result, review))
+        elif review.raw_answer:
+            sections.append(_raw_answer_section(review))
+    if result.verdict != "not_reviewed":
+        sections.append(_unperformed_section(result))
+    if result.material:
+        sections.append(_record_section(result))
+    return "\n\n".join(section for section in sections if section)
+
+
+def _verdict_section(result: StageReviewResult) -> str:
+    lines = [f"# {_VERDICTS[result.verdict]}: {PurePath(result.request.primary_document).name}", ""]
+    if result.reason:
+        lines += [result.reason, ""]
+
+    for review in result.reviews:
+        if review.usable:
+            lines.append(f"Reviewed as a {result.definition.title} by {review.model}{_independence(review)}.")
+    if result.request.ignored_options:
+        names = ", ".join(result.request.ignored_options)
+        lines.append(f"These options have no effect on document reviews and were ignored: {names}.")
+
+    if result.blocking:
+        lines += ["", "Blocking:"]
+        lines += [f"- **{f.id}** ({f.severity}) {_first_sentence(f.problem)}" for f in result.blocking]
+    if result.verdict != "not_reviewed" and any(review.findings for review in result.reviews):
+        lines += ["", "Check each finding against the document before acting on it. Reviewers are sometimes wrong."]
+    return "\n".join(lines).strip()
+
+
+def _first_sentence(text: str) -> str:
+    """Enough to see what a finding is about. The full text follows under Findings."""
+    return re.split(r"(?<=[.!?])\s+(?=[A-Z\"'`(])", " ".join(text.split()), maxsplit=1)[0]
+
+
+def _independence(review: Review) -> str:
+    notes = []
+    if review.fallback:
+        notes.append("a fallback, because the preferred reviewer was unavailable")
+    if review.independence == "same_family":
+        notes.append("**not independent**: it comes from the same company as the author")
+    elif review.independence == "not_verified":
+        notes.append("**not independent** as far as is known: the company behind this model is unknown")
+    return f" ({'; '.join(notes)})" if notes else ""
+
+
+def _findings_section(result: StageReviewResult, review: Review) -> str:
+    titles = {area.id: area.title for area in result.definition.focus_areas}
+    lines = ["## Findings", ""]
+    if not review.findings:
+        return "\n".join([*lines, f"No problems found. Checked: {', '.join(titles.values())}."])
+
+    lowest = result.request.severity_filter
+    shown = [f for f in review.findings if lowest == "all" or SEVERITIES.index(f.severity) <= SEVERITIES.index(lowest)]
+    for finding in shown:
+        lines += [_finding(finding, titles), ""]
+    if hidden := len(review.findings) - len(shown):
+        lines.append(f"{hidden} finding{'s' if hidden > 1 else ''} below {lowest} severity not shown.")
+    return "\n".join(lines).strip()
+
+
+def _finding(finding: Finding, titles: dict[str, str]) -> str:
+    lines = [
+        f"### {finding.id}. {finding.severity.capitalize()}: {titles[finding.focus_area]}",
+        "",
+        f"- **Where**: {finding.location}"
+        + (f" ({', '.join(finding.requirement_ids)})" if finding.requirement_ids else ""),
+    ]
+    if finding.quote:
+        warning = "" if finding.quote_found else " (**quote not found** in the material, so check this one with care)"
+        lines.append(f"- **Quote**: \"{' '.join(finding.quote.split())}\"{warning}")
+    lines += [f"- **Problem**: {finding.problem}", f"- **Remedy**: {finding.remedy}"]
+    return "\n".join(lines)
+
+
+def _unperformed_section(result: StageReviewResult) -> str:
+    material = result.material
+    lines = [f"- {m.name}: not supplied, so not checked: {m.checks}" for m in material.missing]
+    for path, reason in material.omitted:
+        name = PurePath(path).name
+        checks = [e.checks for e in result.definition.expected_references if name in e.file_names]
+        lines.append(f"- {name}: {reason}" + (f", so not checked: {checks[0]}" if checks else ""))
+    return "## Checks not performed\n\n" + "\n".join(lines) if lines else ""
+
+
+def _raw_answer_section(review: Review) -> str:
+    longest = max((len(run) for run in re.findall(r"`+", review.raw_answer)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return (
+        f"## What {review.model} answered\n\n"
+        f"This could not be read as a review. It is not a verdict.\n\n{fence}\n{review.raw_answer}\n{fence}"
+    )
+
+
+def _record_section(result: StageReviewResult) -> str:
+    counts = Counter(f.severity for review in result.reviews for f in review.findings)
+    record = {
+        "stage": result.definition.stage,
+        "date": date.today().isoformat(),
+        "document": PurePath(result.request.primary_document).name,
+        "document_sha256": result.material.sha256,
+        "verdict": result.verdict,
+        "reviewers": [review.model for review in result.reviews if review.usable],
+        "files_opened": [],
+        "stopped_early": False,
+        "counts": {severity: counts[severity] for severity in SEVERITIES},
+    }
+    return f"## Review record\n\n```json\n{json.dumps(record, indent=2)}\n```"
+
+
+class ReviewLog:
+    """Collects one event per request, and writes them when the review ends.
+
+    Holds no document text, findings, paths or headings (FR-027).
+    """
+
+    def __init__(self, stage: StageDefinition, material: ReviewMaterial):
+        trace_id = str(uuid.uuid4())
+        self._common = {
+            "event": "stage_review",
+            "session_id": trace_id,
+            "trace_id": trace_id,
+            "task_type": f"codereview-{stage.stage}",
+            "stage": stage.stage,
+            "document_sha256": material.sha256,
+        }
+        self._events: list[dict[str, Any]] = []
+
+    def add(
+        self,
+        *,
+        attempt: str,
+        model: str,
+        provider: str,
+        usage: Optional[dict],
+        latency_ms: int,
+        error_type: Optional[str],
+    ) -> None:
+        usage = usage or {}
+        self._events.append(
+            {
+                **self._common,
+                "attempt": attempt,
+                "model": model,
+                "provider": provider,
+                "status": "error" if error_type else "success",
+                "error_type": error_type,
+                # Providers that report nothing give 0, which is not a real count
+                "input_tokens": usage.get("input_tokens") or None,
+                "output_tokens": usage.get("output_tokens") or None,
+                "latency_ms": latency_ms,
+            }
+        )
+
+    def mark_malformed(self) -> None:
+        """The last request succeeded, but its answer could not be read."""
+        self._events[-1].update(status="error", error_type="malformed_answer")
+
+    async def write(self, result: StageReviewResult) -> None:
+        if not self._events:
+            return
+        findings = [f for review in result.reviews for f in review.findings]
+        self._events[-1].update(
+            verdict=result.verdict,
+            counts={
+                "severity": {s: sum(f.severity == s for f in findings) for s in SEVERITIES},
+                "focus_area": dict(Counter(f.focus_area for f in findings)),
+            },
+        )
+        try:
+            evaluation_logger = EvaluationLogger()
+            for event in self._events:
+                await evaluation_logger.log_event(event)
+        except Exception as error:
+            # A finished review is worth more than its log line
+            logger.error("Could not log a stage review: %s", type(error).__name__)

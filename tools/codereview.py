@@ -26,7 +26,13 @@ if TYPE_CHECKING:
 
 from config import TEMPERATURE_ANALYTICAL
 from systemprompts import CODEREVIEW_PROMPT
+from tools.models import ToolOutput
 from tools.shared.base_models import WorkflowRequest
+from tools.shared.exceptions import ToolExecutionError
+from tools.stage_review.models import StageReviewRequest
+from tools.stage_review.report import render_report
+from tools.stage_review.stages import CODE, STAGES, Target, resolve_target
+from utils.model_family import normalize_family
 
 from .workflow.base import WorkflowTool
 
@@ -58,6 +64,18 @@ CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS = {
     "focus_on": "Optional note on areas to emphasise (e.g. 'threading', 'auth flow').",
     "standards": "Coding standards or style guides to enforce.",
     "severity_filter": "Lowest severity to include when reporting issues (critical/high/medium/low/all).",
+    "review_target": (
+        "What is under review: code (default), or a Spec Kit document. Always set this for Spec Kit "
+        "documents. A document review runs in one call, by one outside model, and ignores the step fields: send "
+        "step_number 1, total_steps 1, next_step_required false. Send model 'auto' unless the user names one."
+    ),
+    "primary_document": (
+        "For document reviews: absolute path of the one document under review. List its reference material (spec, plan, "
+        "constitution, design documents, source files) in `relevant_files`, as individual files."
+    ),
+    "author_family": (
+        "For document reviews: company whose model wrote the document (default anthropic). The reviewer comes from another."
+    ),
 }
 
 
@@ -103,6 +121,17 @@ class CodeReviewRequest(WorkflowRequest):
         "all", description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["severity_filter"]
     )
 
+    # Document review fields
+    review_target: Optional[Literal["code", "spec", "plan", "tasks"]] = Field(
+        None, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["review_target"]
+    )
+    primary_document: Optional[str] = Field(
+        None, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"]
+    )
+    author_family: Optional[str] = Field(
+        "anthropic", description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["author_family"]
+    )
+
     # Override inherited fields to exclude them from schema (except model which needs to be available)
     temperature: Optional[float] = Field(default=None, exclude=True)
     thinking_mode: Optional[str] = Field(default=None, exclude=True)
@@ -110,7 +139,8 @@ class CodeReviewRequest(WorkflowRequest):
     @model_validator(mode="after")
     def validate_step_one_requirements(self):
         """Ensure step 1 has required relevant_files field."""
-        if self.step_number == 1 and not self.relevant_files:
+        is_document_review = self.primary_document and self.review_target != "code"
+        if self.step_number == 1 and not self.relevant_files and not is_document_review:
             raise ValueError("Step 1 requires 'relevant_files' field to specify code files or directories to review")
         return self
 
@@ -231,6 +261,21 @@ class CodeReviewTool(WorkflowTool):
                 "default": "all",
                 "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["severity_filter"],
             },
+            # Document review fields
+            "review_target": {
+                "type": "string",
+                "enum": ["code", *STAGES],
+                "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["review_target"],
+            },
+            "primary_document": {
+                "type": "string",
+                "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"],
+            },
+            "author_family": {
+                "type": "string",
+                "default": "anthropic",
+                "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["author_family"],
+            },
         }
 
         # Use WorkflowSchemaBuilder with code review-specific tool fields
@@ -240,6 +285,79 @@ class CodeReviewTool(WorkflowTool):
             auto_mode=self.is_effective_auto_mode(),
             tool_name=self.get_name(),
         )
+
+    async def execute_workflow(self, arguments: dict[str, Any]) -> list:
+        """Send Spec Kit documents to a stage review, and code to the usual workflow.
+
+        This is decided before any workflow state is touched, so code reviews are unaffected.
+        """
+        target = self._get_review_target(arguments)
+        if target.kind == "code":
+            return await super().execute_workflow({k: v for k, v in arguments.items() if k != "primary_document"})
+
+        from mcp.types import TextContent
+
+        if target.kind == "question":
+            return [TextContent(type="text", text=f"# Nothing reviewed yet\n\n{target.question}")]
+        return [TextContent(type="text", text=await self._review_document(target, arguments))]
+
+    def _get_review_target(self, arguments: dict[str, Any]) -> Target:
+        from utils.conversation_memory import get_thread
+
+        files = arguments.get("relevant_files") or []
+        if not isinstance(files, list) or not all(isinstance(f, str) for f in files):
+            return CODE  # The usual workflow reports what is wrong with the request
+        thread = get_thread(arguments.get("continuation_id") or "")
+        stated = arguments.get("review_target")
+        target = resolve_target(
+            review_target=stated,
+            primary_document=arguments.get("primary_document"),
+            relevant_files=files,
+            continued_tool=thread.tool_name if thread else None,
+        )
+        if target.kind == "stage" and target.stage not in STAGES and not (stated or arguments.get("primary_document")):
+            return CODE  # As before document reviews existed
+        return target
+
+    async def _review_document(self, target: Target, arguments: dict[str, Any]) -> str:
+        """Run a stage review and return its report. `step` and `findings` never reach the reviewer."""
+        from tools.stage_review.reviewer import run_stage_review  # Imports debate, which imports tools
+
+        try:
+            if target.stage not in STAGES:
+                raise ValueError(f"Reviews of a {target.stage} document are not available yet.")
+            request = self.get_workflow_request_model()(**arguments)
+            author = normalize_family(request.author_family or "anthropic")
+            if author is None:
+                raise ValueError(
+                    f"Unknown author_family '{request.author_family}'. Use a company such as anthropic, openai or google."
+                )
+            chosen_for_us = arguments.get("_model_was_auto", (request.model or "auto").lower() == "auto")
+            result = await run_stage_review(
+                StageReviewRequest(
+                    stage=target.stage,
+                    primary_document=target.document,
+                    references=list(request.relevant_files),
+                    focus_note=request.focus_on,
+                    named_model=None if chosen_for_us else arguments.get("_resolved_model_name") or request.model,
+                    author_family=author,
+                    severity_filter=request.severity_filter or "all",
+                    outside_review_allowed=(
+                        self.get_review_validation_type(request) == "external"
+                        and self.get_request_use_assistant_model(request)
+                    ),
+                    ignored_options=sorted(
+                        name
+                        for name, value in arguments.items()
+                        if name.startswith(("debate_", "synthesis_")) and value
+                    ),
+                )
+            )
+        except ValueError as error:
+            raise ToolExecutionError(
+                ToolOutput(status="error", content=str(error), content_type="text").model_dump_json()
+            ) from error
+        return render_report(result)
 
     def get_required_actions(
         self, step_number: int, confidence: str, findings: str, total_steps: int, request=None

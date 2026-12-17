@@ -28,6 +28,7 @@ class ExpectedReference:
     name: str
     file_names: tuple[str, ...]
     checks: str  # What cannot be checked without it
+    in_document: Optional[str] = None  # Pattern showing the document already holds it
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class StageReviewRequest:
 @dataclass
 class MaterialFile:
     path: str
+    name: str  # What the reviewer is told: the path without the folders above the project
     text: str  # With line numbers
     raw_text: str  # As written, for finding quotes
     tokens: int
