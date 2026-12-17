@@ -1,9 +1,9 @@
 """Chooses an outside reviewer, sends it the document, and reads its answer."""
 
 import asyncio
-import json
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -11,11 +11,17 @@ import config
 from debate.errors import ProviderRateLimitError, ProviderUnavailableError
 from providers.registry import ModelProviderRegistry
 from resilience.registry import get_circuit_breaker, get_rate_limiter
-from systemprompts.stage_review_prompts import build_repair_prompt, build_system_prompt, build_user_prompt
+from systemprompts.stage_review_prompts import (
+    build_lookup_prompt,
+    build_repair_prompt,
+    build_system_prompt,
+    build_user_prompt,
+)
+from tools.project_lookup.access import ProjectAccess
+from tools.project_lookup.lookup import Limits, Lookup, LookupSession
+from tools.stage_review.answer import Answer, AnswerFormatError, FindingTracker, finish_findings, parse_answer
 from tools.stage_review.material import MATERIAL_SHARE, check_paths, load_material
 from tools.stage_review.models import (
-    SEVERITIES,
-    Finding,
     Independence,
     NotReviewable,
     Review,
@@ -24,7 +30,7 @@ from tools.stage_review.models import (
     StageReviewRequest,
     StageReviewResult,
 )
-from tools.stage_review.report import ReviewLog, decide_verdict
+from tools.stage_review.report import FAILURES, ReviewLog, decide_verdict
 from tools.stage_review.stages import STAGES
 from utils.model_family import get_model_family
 from utils.token_utils import estimate_tokens
@@ -37,13 +43,8 @@ MIN_FALLBACK_SECONDS = 90
 # Share of the context window a whole request may fill. The rest is for the answer.
 REQUEST_SHARE = 0.85
 
-
-class AnswerFormatError(Exception):
-    """The reviewer's answer is not in the required format."""
-
-    def __init__(self, problems: list[str]):
-        super().__init__("; ".join(problems))
-        self.problems = problems
+# Room for the markers and instructions around the results of a round of lookups
+ROUND_OVERHEAD_TOKENS = 500
 
 
 class _RequestFailed(Exception):
@@ -105,9 +106,17 @@ async def run_stage_review(request: StageReviewRequest) -> StageReviewResult:
         result.reason = str(reason)
         return result
 
+    access = None
+    if not request.allow_lookups:
+        result.lookups_off = "lookups were turned off for this review"
+    else:
+        access = await asyncio.to_thread(ProjectAccess.for_document, request.primary_document)
+        if access is None:
+            result.lookups_off = "the document is not in a project under git"
+
     log = ReviewLog(stage, result.material)
     try:
-        result.reviews = [await _review(request, stage, result.material, reviewers, log, started)]
+        result.reviews = [await _review(request, stage, result.material, reviewers, access, log, started)]
         result.verdict, result.reason = decide_verdict(result.reviews)
     finally:
         await log.write(result)
@@ -160,60 +169,150 @@ async def _review(
     stage: StageDefinition,
     material: ReviewMaterial,
     reviewers: list[Reviewer],
+    access: Optional[ProjectAccess],
     log: ReviewLog,
     started: float,
 ) -> Review:
-    """Get one review, with at most two requests: one repair or one fallback."""
+    """Get one review: a full first answer, then as many rounds of lookups as the reviewer needs."""
     deadline = started + config.STAGE_REVIEW_TIMEOUT_SECONDS
-    system_prompt = build_system_prompt(stage)
-    prompt = build_user_prompt(stage, material, request.focus_note)
+    session = None
+    if access:
+        limits = Limits(
+            rounds=config.STAGE_REVIEW_MAX_LOOKUP_ROUNDS,
+            per_round=config.STAGE_REVIEW_MAX_LOOKUPS_PER_ROUND,
+            tokens=config.STAGE_REVIEW_MAX_LOOKUP_TOKENS,
+            deadline=deadline,
+        )
+        session = LookupSession(access, limits)
+    chat = _Chat(
+        stage=stage,
+        system_prompt=build_system_prompt(stage, limits if session else None),
+        prompt=build_user_prompt(stage, material, request.focus_note),
+        deadline=deadline,
+        log=log,
+        lookups_allowed=session is not None,
+    )
 
-    reviewer = reviewers[0]
-    attempt = "first"
-    raw_answer = None
-    error_type = None
-    findings: list[Finding] = []
-
-    try:
-        raw_answer = await _ask(reviewer, system_prompt, prompt, deadline, attempt, log)
-    except _RequestFailed as failure:
-        error_type = failure.error_type
-        fallback = _fallback(reviewers[1:], material, deadline) if error_type != "timeout" else None
-        if fallback:
-            reviewer, attempt = fallback, "fallback"
-            try:
-                raw_answer = await _ask(reviewer, system_prompt, prompt, deadline, attempt, log)
-                error_type = None
-            except _RequestFailed as second_failure:
-                error_type = second_failure.error_type
-
-    if error_type is None:
-        try:
-            findings = parse_answer(raw_answer, stage)
-        except AnswerFormatError as error:
-            log.mark_malformed()
-            error_type = "malformed_answer"
-            if attempt == "first":
-                try:
-                    repair = build_repair_prompt(prompt, raw_answer, error.problems)
-                    raw_answer = await _ask(reviewer, system_prompt, repair, deadline, "repair", log)
-                    findings = parse_answer(raw_answer, stage)
-                    error_type = None
-                except _RequestFailed:
-                    pass  # Still a malformed answer, which the caller can read
-                except AnswerFormatError:
-                    log.mark_malformed()
-
-    return Review(
+    reviewer, answer, error_type = await _first_answer(chat, reviewers, material)
+    review = Review(
         model=reviewer.model,
         family=reviewer.family,
         independence=reviewer.independence,
         fallback=reviewer.fallback,
-        findings=_finish(findings, material),
         error_type=error_type,
-        raw_answer=raw_answer if error_type == "malformed_answer" else None,
-        duration_ms=int((time.monotonic() - started) * 1000),
+        raw_answer=chat.raw_answer if error_type == "malformed_answer" else None,
     )
+    if answer:
+        tracker = FindingTracker(answer)
+        review.open_checks = answer.open_checks
+        if session:
+            await _follow_hunches(chat, reviewer, answer, session, tracker, review)
+        review.first_findings = tracker.first_findings
+        review.findings = finish_findings(tracker.findings, material, session.texts if session else [])
+        review.withdrawn = tracker.withdrawn
+    review.duration_ms = int((time.monotonic() - started) * 1000)
+    return review
+
+
+@dataclass
+class _Chat:
+    """What stays the same from request to request with one reviewer, and what has been said so far."""
+
+    stage: StageDefinition
+    system_prompt: str
+    prompt: str
+    deadline: float
+    log: ReviewLog
+    lookups_allowed: bool
+    raw_answer: Optional[str] = None
+
+    async def ask(self, reviewer: Reviewer, attempt: str, round_number: int = 0, lookups: Sequence[Lookup] = ()):
+        """Send the conversation so far, and read the answer.
+
+        Raises:
+            _RequestFailed: No answer came.
+            AnswerFormatError: An answer came, but could not be read.
+        """
+        self.raw_answer = await _ask(
+            reviewer, self.system_prompt, self.prompt, self.deadline, attempt, self.log, round_number, lookups
+        )
+        try:
+            return parse_answer(self.raw_answer, self.stage, self.lookups_allowed)
+        except AnswerFormatError:
+            self.log.mark_malformed()
+            raise
+
+
+async def _first_answer(
+    chat: _Chat, reviewers: list[Reviewer], material: ReviewMaterial
+) -> tuple[Reviewer, Optional[Answer], Optional[str]]:
+    """Get a full review, with at most two requests: one repair or one fallback."""
+    reviewer = reviewers[0]
+    try:
+        return reviewer, await chat.ask(reviewer, "first"), None
+    except _RequestFailed as failure:
+        fallback = _fallback(reviewers[1:], material, chat.deadline) if failure.error_type != "timeout" else None
+        if not fallback:
+            return reviewer, None, failure.error_type
+        try:
+            return fallback, await chat.ask(fallback, "fallback"), None
+        except _RequestFailed as second_failure:
+            return fallback, None, second_failure.error_type
+        except AnswerFormatError:
+            return fallback, None, "malformed_answer"
+    except AnswerFormatError as error:
+        chat.prompt = build_repair_prompt(chat.prompt, chat.raw_answer, error.problems)
+        try:
+            return reviewer, await chat.ask(reviewer, "repair"), None
+        except (_RequestFailed, AnswerFormatError):
+            return reviewer, None, "malformed_answer"  # The caller can still read what did come
+
+
+async def _follow_hunches(
+    chat: _Chat,
+    reviewer: Reviewer,
+    answer: Answer,
+    session: LookupSession,
+    tracker: FindingTracker,
+    review: Review,
+) -> None:
+    """Run the lookups the reviewer asks for, until it is done, a limit is reached or a request fails.
+
+    Findings already made are kept whatever happens here.
+    """
+    round_number = 0
+    while answer.lookups:
+        if session.finished:
+            review.stopped_early = f"it reached its limit on {session.limit_reached}"
+            review.open_checks = _open_checks(answer)
+            break
+
+        round_number += 1
+        used = estimate_tokens(chat.system_prompt) + estimate_tokens(chat.prompt) + estimate_tokens(chat.raw_answer)
+        session.limit_text(int(reviewer.context_window * REQUEST_SHARE) - used - ROUND_OVERHEAD_TOKENS)
+        results = await asyncio.to_thread(session.run_round, answer.lookups)
+        chat.prompt = build_lookup_prompt(chat.prompt, chat.raw_answer, results)
+        try:
+            if session.limit_reached == "time":
+                raise _RequestFailed("timeout")
+            following = await chat.ask(reviewer, "lookup", round_number, answer.lookups[:])
+        except (_RequestFailed, AnswerFormatError) as error:
+            kind = error.error_type if isinstance(error, _RequestFailed) else "malformed_answer"
+            review.stopped_early = f"{reviewer.model} {FAILURES[kind]}"
+            review.open_checks = _open_checks(answer)
+            break
+        tracker.update(following, round_number)
+        review.open_checks = following.open_checks
+        answer = following
+
+    review.lookups = session.lookups
+    review.files_opened = session.files_opened
+    review.files_matched = sorted(session.files_matched)
+
+
+def _open_checks(answer: Answer) -> list[str]:
+    """Doubts left over when a review ends before its last lookups were considered."""
+    return [*answer.open_checks, *(lookup.why for lookup in answer.lookups)]
 
 
 def _fallback(candidates: list[Reviewer], material: ReviewMaterial, deadline: float) -> Optional[Reviewer]:
@@ -228,7 +327,14 @@ def _fallback(candidates: list[Reviewer], material: ReviewMaterial, deadline: fl
 
 
 async def _ask(
-    reviewer: Reviewer, system_prompt: str, prompt: str, deadline: float, attempt: str, log: ReviewLog
+    reviewer: Reviewer,
+    system_prompt: str,
+    prompt: str,
+    deadline: float,
+    attempt: str,
+    log: ReviewLog,
+    round_number: int,
+    lookups: Sequence[Lookup],
 ) -> str:
     """Send one request, within the deadline and the provider's limits. Logs the outcome."""
     started = time.monotonic()
@@ -257,6 +363,8 @@ async def _ask(
         usage=getattr(response, "usage", None),
         latency_ms=int((time.monotonic() - started) * 1000),
         error_type=error_type,
+        round_number=round_number,
+        lookups=lookups,
     )
     if error_type:
         raise _RequestFailed(error_type)
@@ -293,92 +401,3 @@ async def _call(reviewer: Reviewer, system_prompt: str, prompt: str):
         raise
     await breaker.record_success()
     return response
-
-
-def parse_answer(text: str, stage: StageDefinition) -> list[Finding]:
-    """Read a reviewer's answer.
-
-    Raises:
-        AnswerFormatError: With every problem found, for use in a repair request.
-    """
-    start, end = (text or "").find("{"), (text or "").rfind("}")
-    if start < 0 or end < start or (text.lstrip().startswith("[")):
-        raise AnswerFormatError(["The answer is not a JSON object."])
-    try:
-        data = json.loads(text[start : end + 1])
-    except json.JSONDecodeError as error:
-        raise AnswerFormatError([f"The answer is not valid JSON: {error.msg} at line {error.lineno}."]) from None
-    except RecursionError:
-        raise AnswerFormatError(["The answer is not valid JSON: it is nested too deeply."]) from None
-
-    items = data.get("findings")
-    if not isinstance(items, list):
-        raise AnswerFormatError(['"findings" must be a list.'])
-
-    problems: list[str] = []
-    findings = [_parse_finding(item, number, stage, problems) for number, item in enumerate(items, 1)]
-    if problems:
-        raise AnswerFormatError(problems)
-    return findings
-
-
-def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: list[str]) -> Optional[Finding]:
-    where = f"Finding {number}"
-    if not isinstance(item, dict):
-        problems.append(f"{where} must be an object.")
-        return None
-
-    before = len(problems)
-    texts = {}
-    for name in ("severity", "focus_area", "location", "problem", "remedy"):
-        value = item.get(name)
-        if not isinstance(value, str) or not value.strip():
-            problems.append(f'{where}: "{name}" must be text.')
-        else:
-            texts[name] = value.strip()
-
-    area_ids = [area.id for area in stage.focus_areas]
-    for name, allowed in (("severity", list(SEVERITIES)), ("focus_area", area_ids)):
-        if name in texts:
-            texts[name] = texts[name].lower()
-            if texts[name] not in allowed:
-                problems.append(f'{where}: "{name}" is "{texts[name]}", but must be one of {", ".join(allowed)}.')
-
-    quote = item.get("quote")
-    if quote is not None and not isinstance(quote, str):
-        problems.append(f'{where}: "quote" must be text or null.')
-    ids = item.get("requirement_ids")
-    ids = [] if ids is None else ids
-    if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
-        problems.append(f'{where}: "requirement_ids" must be a list of text.')
-
-    if len(problems) > before:
-        return None
-    return Finding(id="", quote=(quote or "").strip() or None, requirement_ids=ids, **texts)
-
-
-def _finish(findings: list[Finding], material: ReviewMaterial) -> list[Finding]:
-    """Check quotes, sort by severity and then document order, and number the findings."""
-    texts = [_squash(material.primary.raw_text), *(_squash(r.raw_text) for r in material.references)]
-    positions = {}
-    for index, finding in enumerate(findings):
-        position = None
-        if finding.quote:
-            quote = _squash(finding.quote)
-            finding.quote_found = any(quote in text for text in texts)
-            position = texts[0].find(quote) if quote in texts[0] else None
-        positions[id(finding)] = (position if position is not None else len(texts[0]), index)
-
-    ordered = sorted(findings, key=lambda f: (SEVERITIES.index(f.severity), positions[id(f)]))
-    for number, finding in enumerate(ordered, 1):
-        finding.id = f"F{number}"
-    return ordered
-
-
-# Models often swap one form of these for another
-_LOOKALIKES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "*": None, "`": None})
-
-
-def _squash(text: str) -> str:
-    """Ignore case, line breaks, Markdown emphasis and the style of quotes and dashes in a quote."""
-    return " ".join(text.translate(_LOOKALIKES).split()).casefold()

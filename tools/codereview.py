@@ -73,6 +73,10 @@ CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS = {
         "For document reviews: absolute path of the one document under review. List its reference material (spec, plan, "
         "constitution, design documents, source files) in `relevant_files`, as individual files."
     ),
+    "allow_lookups": (
+        "For document reviews: let the reviewer open other files of the project to check what it suspects (default true). "
+        "Read-only, and never secrets or files git ignores. The files go to the reviewer's provider."
+    ),
     "author_family": (
         "For document reviews: company whose model wrote the document (default anthropic). The reviewer comes from another."
     ),
@@ -128,6 +132,7 @@ class CodeReviewRequest(WorkflowRequest):
     primary_document: Optional[str] = Field(
         None, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"]
     )
+    allow_lookups: Optional[bool] = Field(True, description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["allow_lookups"])
     author_family: Optional[str] = Field(
         "anthropic", description=CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["author_family"]
     )
@@ -271,6 +276,11 @@ class CodeReviewTool(WorkflowTool):
                 "type": "string",
                 "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["primary_document"],
             },
+            "allow_lookups": {
+                "type": "boolean",
+                "default": True,
+                "description": CODEREVIEW_WORKFLOW_FIELD_DESCRIPTIONS["allow_lookups"],
+            },
             "author_family": {
                 "type": "string",
                 "default": "anthropic",
@@ -346,6 +356,7 @@ class CodeReviewTool(WorkflowTool):
                         self.get_review_validation_type(request) == "external"
                         and self.get_request_use_assistant_model(request)
                     ),
+                    allow_lookups=request.allow_lookups is not False,
                     ignored_options=sorted(
                         name
                         for name, value in arguments.items()

@@ -87,9 +87,9 @@
 
 ### Tests
 
-- [ ] T030 [P] [US4] Write `tests/test_project_lookup_access.py`, using a temporary git project: tracked and new files allowed; refused: ignored files, including one that git tracks; `../`, absolute paths outside, a link inside the project leading outside, a file replaced by such a link after the review starts, files inside `.git`, binary files, and every secret case from T009 (SC-012). A folder not under git gives no access
-- [ ] T031 [P] [US4] Write `tests/test_project_lookup_session.py`: `find`, `search` (matched literally, so `.*` finds only that text) and `read` with and without line ranges; all three follow the same access rules, so `find` never lists a refused file and `search` never shows a line from one; limits on rounds, lookups per round, tokens and time, including a search cut short by the deadline; refused and not found give the reviewer the same answer but are recorded differently; files opened are listed with the reason
-- [ ] T032 [P] [US4] Write `tests/test_stage_review_lookups.py` with a scripted mock reviewer:
+- [X] T030 [P] [US4] Write `tests/test_project_lookup_access.py`, using a temporary git project: tracked and new files allowed; refused: ignored files, including one that git tracks; `../`, absolute paths outside, a link inside the project leading outside, a file replaced by such a link after the review starts, files inside `.git`, binary files, and every secret case from T009 (SC-012). A folder not under git gives no access
+- [X] T031 [P] [US4] Write `tests/test_project_lookup_session.py`: `find`, `search` (matched literally, so `.*` finds only that text) and `read` with and without line ranges; all three follow the same access rules, so `find` never lists a refused file and `search` never shows a line from one; limits on rounds, lookups per round, tokens and time, including a search cut short by the deadline; refused and not found give the reviewer the same answer but are recorded differently; files opened are listed with the reason
+- [X] T032 [P] [US4] Write `tests/test_stage_review_lookups.py` with a scripted mock reviewer:
   - A lookup leads to a second one, and the finding cites the second file
   - A first answer with lookups but no valid findings list is malformed, and no lookup is run (FR-031)
   - A round, text or time limit, a timeout, a provider error or a malformed answer partway keeps the last good findings, sets `stopped_early` and names the open checks (FR-032)
@@ -99,13 +99,13 @@
 
 ### Implementation
 
-- [ ] T033 [US4] Add `ProjectAccess` to `tools/project_lookup/access.py`: find the project root from a document, fix the allowed list when the review starts, and check every path again after resolving links each time it is opened. The list is `git ls-files --cached --others --exclude-standard -z` minus `git ls-files --cached --ignored --exclude-standard -z`, because the first command includes ignored files that git tracks
-- [ ] T034 [US4] Implement `LookupSession` in `tools/project_lookup/lookup.py`: `run_round(lookups) -> str` returns the reply text from messages, and the session keeps the limits and the list of lookups. It takes the review's deadline and checks it between files (depends on T033)
-- [ ] T035 [US4] Extend `tools/stage_review/models.py` and the answer parser in `tools/stage_review/reviewer.py` with `lookups`, `withdrawn`, `open_checks` and finding `first_round`. Keep an unchanged copy of the first usable answer's findings on the review as `first_findings`, for the evaluation
-- [ ] T036 [US4] Add the lookup rounds to `run_stage_review` in `tools/stage_review/reviewer.py`. Each request repeats the earlier text unchanged and adds to the end, so provider caching can work. This loop owns the shared deadline, keeps the last good answer, and puts back findings dropped without a reason. Reduce the token limit when the context window is nearly full (depends on T034, T035)
-- [ ] T037 [US4] Extend `tools/stage_review/report.py`: withdrawn findings, files opened and refused, open checks, `stopped_early`, quotes checked against opened files too, and the log fields for round and lookup counts (depends on T035)
-- [ ] T038 [US4] Add `allow_lookups` to the request and schema in `tools/codereview.py` (depends on T036)
-- [ ] T039 [US4] Add the lookup instructions and reply format from messages to `systemprompts/stage_review_prompts.py`: finish the whole review first, then settle specific doubts, search before reading (depends on T035)
+- [X] T033 [US4] Add `ProjectAccess` to `tools/project_lookup/access.py`: find the project root from a document, fix the allowed list when the review starts, and check every path again after resolving links each time it is opened. The list is `git ls-files --cached --others --exclude-standard -z` minus `git ls-files --cached --ignored --exclude-standard -z`, because the first command includes ignored files that git tracks
+- [X] T034 [US4] Implement `LookupSession` in `tools/project_lookup/lookup.py`: `run_round(lookups) -> str` returns the reply text from messages, and the session keeps the limits and the list of lookups. It takes the review's deadline and checks it between files (depends on T033)
+- [X] T035 [US4] Extend `tools/stage_review/models.py` and the answer parser in `tools/stage_review/reviewer.py` with `lookups`, `withdrawn`, `open_checks` and finding `first_round`. Keep an unchanged copy of the first usable answer's findings on the review as `first_findings`, for the evaluation
+- [X] T036 [US4] Add the lookup rounds to `run_stage_review` in `tools/stage_review/reviewer.py`. Each request repeats the earlier text unchanged and adds to the end, so provider caching can work. This loop owns the shared deadline, keeps the last good answer, and puts back findings dropped without a reason. Reduce the token limit when the context window is nearly full (depends on T034, T035)
+- [X] T037 [US4] Extend `tools/stage_review/report.py`: withdrawn findings, files opened and refused, open checks, `stopped_early`, quotes checked against opened files too, and the log fields for round and lookup counts (depends on T035)
+- [X] T038 [US4] Add `allow_lookups` to the request and schema in `tools/codereview.py` (depends on T036)
+- [X] T039 [US4] Add the lookup instructions and reply format from messages to `systemprompts/stage_review_prompts.py`: finish the whole review first, then settle specific doubts, search before reading (depends on T035)
 
 **Checkpoint**: A specification review can check claims against the project.
 

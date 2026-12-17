@@ -1,13 +1,11 @@
 """Loads the document under review and its reference material."""
 
 import hashlib
-import os
 import re
-import stat
 from pathlib import Path
 from typing import Optional
 
-from tools.project_lookup.access import contains_secret, is_secret_name
+from tools.project_lookup.access import Unreadable, decode, is_secret_name, read_bytes
 from tools.stage_review.models import (
     MaterialFile,
     NotReviewable,
@@ -20,13 +18,11 @@ from utils.token_utils import estimate_tokens
 
 # Share of the context window the documents may fill. The rest is for instructions and the answer.
 MATERIAL_SHARE = 0.75
-MAX_FILE_BYTES = 5_000_000
 
+# Both are still there in an untouched template. A written document may have forgotten one of them,
+# which is for the reviewer to report.
 _UNFILLED_TITLE = re.compile(r"(?m)^#\s.*\[FEATURE(?: NAME)?\]")
-
-
-class _Unreadable(Exception):
-    """A file that cannot be shown to the reviewer. The message says why."""
+_UNFILLED_DETAILS = re.compile(r"\[###-feature-name\]|\$ARGUMENTS")
 
 
 def check_paths(request: StageReviewRequest) -> None:
@@ -58,11 +54,11 @@ def load_material(request: StageReviewRequest, stage: StageDefinition, context_w
 
     try:
         primary = _read(primary_path, request.primary_document, top)
-    except _Unreadable as reason:
+    except Unreadable as reason:
         raise NotReviewable(f"The document {reason}.") from None
     if not primary.raw_text.strip():
         raise NotReviewable("The document is empty.")
-    if _UNFILLED_TITLE.search(primary.raw_text):
+    if _UNFILLED_TITLE.search(primary.raw_text) and _UNFILLED_DETAILS.search(primary.raw_text):
         raise NotReviewable("The document is still an unfilled template.")
     if primary.tokens > budget:
         raise NotReviewable("The document is too large for the reviewer.")
@@ -74,7 +70,7 @@ def load_material(request: StageReviewRequest, stage: StageDefinition, context_w
     for path, given in sorted(reference_paths.items(), key=lambda item: item[0].name not in expected_names):
         try:
             reference = _read(path, given, top)
-        except _Unreadable as reason:
+        except Unreadable as reason:
             material.omitted.append((str(path), str(reason)))
             continue
         if material.tokens + reference.tokens > budget:
@@ -112,27 +108,9 @@ def _project_folder(document: Path) -> Path:
 def _read(path: Path, given: str, top: Path) -> MaterialFile:
     """Read a file once. What is hashed, checked and shown all comes from that one copy."""
     if is_secret_name(path) or is_secret_name(given):  # They differ when the path is a link
-        raise _Unreadable("has a name used for secrets, so it was not opened")
-    try:
-        # Without O_NONBLOCK, opening a named pipe would wait for someone to write to it
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
-        with open(descriptor, "rb") as f:
-            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-                raise _Unreadable("is not a regular file")
-            original = f.read(MAX_FILE_BYTES + 1)
-    except FileNotFoundError:
-        raise _Unreadable("was not found") from None
-    except OSError as error:
-        raise _Unreadable(f"could not be read ({type(error).__name__})") from None
-
-    if len(original) > MAX_FILE_BYTES:
-        raise _Unreadable("is too large")
-    if b"\x00" in original:
-        raise _Unreadable("is not a text file")
-    text = original.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-    if contains_secret(text):
-        raise _Unreadable("contains what looks like a secret key")
-
+        raise Unreadable("has a name used for secrets, so it was not opened")
+    original = read_bytes(path)
+    text = decode(original)
     numbered = _add_line_numbers(text)
     name = path.relative_to(top).as_posix() if path.is_relative_to(top) else path.name
     return MaterialFile(

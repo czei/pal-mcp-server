@@ -67,7 +67,7 @@ The last two rules also apply to files the caller lists for a document review.
 | Text returned, whole review | 60,000 tokens, or less if the context window is smaller | Reviewer is told to finish |
 | Time, whole review | 10 minutes | Latest findings are reported |
 
-Lookups are off when `allow_lookups` is false or the project is not under git.
+Lookups are off when `allow_lookups` is false or the project is not under git, or the project is the whole home folder.
 
 ## Failures
 

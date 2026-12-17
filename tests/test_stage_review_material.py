@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from pathlib import Path
 
 import pytest
 
@@ -88,6 +89,19 @@ def test_documents_that_cannot_be_reviewed(folder, text, reason):
     (folder / "spec.md").write_text(text)
     with pytest.raises(NotReviewable, match=reason):
         _load(folder / "spec.md", window=10_000)
+
+
+def test_a_written_document_with_a_forgotten_title_is_reviewed(folder):
+    (folder / "spec.md").write_text(SPEC.replace("Parcel Tracking", "[FEATURE NAME]"))
+    assert _load(folder / "spec.md").primary
+
+
+@pytest.mark.parametrize("name", ["spec", "plan", "tasks"])
+def test_the_real_templates_count_as_unfilled(folder, name):
+    template = Path(__file__).parent.parent / ".specify" / "templates" / f"{name}-template.md"
+    (folder / "spec.md").write_text(template.read_text())
+    with pytest.raises(NotReviewable, match="template"):
+        _load(folder / "spec.md")
 
 
 def test_a_missing_document_cannot_be_reviewed(folder):

@@ -60,6 +60,7 @@ tools/stage_review/                  # NEW
 ├── models.py                        # Types from the data model
 ├── stages.py                        # Focus areas, references, target rules
 ├── material.py                      # Load files, fit the context window, template check
+├── answer.py                        # Read answers, keep track of findings
 ├── reviewer.py                      # Choose and call the reviewer, repair, fall back, lookup rounds
 └── report.py                        # Verdict, Markdown report, record, log event
 

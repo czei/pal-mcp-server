@@ -190,7 +190,7 @@ class TestPrompt:
 
 class TestParsing:
     def _parse(self, text):
-        return parse_answer(text, STAGES["spec"])
+        return parse_answer(text, STAGES["spec"]).findings
 
     def test_accepts_fences_and_surrounding_text(self):
         assert len(self._parse(f"Here it is:\n```json\n{answer(finding())}\n```\nDone")) == 1

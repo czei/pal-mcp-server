@@ -137,6 +137,7 @@ Found while designing the debate version, and fixed on this branch at the user's
   - Asking in text works with every provider the same way. Principle IV defers translating each company's own tool-calling format.
   - The server decides what may be opened, so one set of rules and tests covers every model.
 - **Access**: Git's own list of project files, minus files git ignores but still tracks, secret names, and files containing recognizable keys. Starting from git's list keeps out `.env`, logs and virtual environments without listing them one by one.
+- **First live use**: On this feature's own specification, `gpt-6.2-sol` used all 6 rounds in 7.4 minutes and about $0.78, against 1.7 minutes and $0.09 without lookups. Four of its 18 findings came from lookups, and one was withdrawn after it read the data model. Most of the time goes on writing the whole review again each round.
 - **In code reviews**: The answer there is prose, not JSON. The reviewer adds its lookups as a JSON block at the end, and code cannot tell whether a finding was dropped between answers. So the result holds the final review and, when lookups ran, the first one as well.
 - **Limits**: 6 rounds and 60,000 tokens are starting guesses, about twice the size of a typical document set. Step 6 sets them from real use.
 - **Alternatives considered**:

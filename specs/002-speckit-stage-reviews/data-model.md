@@ -46,7 +46,7 @@ Types live in `tools/stage_review/models.py`. Nothing is kept between reviews ex
 
 | Field | Notes |
 |-------|-------|
-| `root` | Top folder of the git project that holds the document |
+| `root` | Top folder of the innermost git project that holds the document. Never the home folder |
 | `allowed` | Files git tracks or would track, fixed when the review starts |
 | `limits` | Rounds, lookups per round, tokens, deadline |
 
@@ -105,7 +105,7 @@ A path is checked again after links are resolved, each time it is opened.
 
 **Verdict rules, in order**
 
-1. Document missing, empty, an unfilled template (its title placeholder is still there) or too large; or no usable review: `not_reviewed`, with the reason
+1. Document missing, empty, an unfilled template (both its title and its branch or input placeholder are still there) or too large; or no usable review: `not_reviewed`, with the reason
 2. Any critical or high finding: `needs_revision`
 3. Otherwise: `ready`
 

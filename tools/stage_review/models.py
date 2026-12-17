@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
+from tools.project_lookup.lookup import Lookup
+
 Stage = Literal["spec", "plan", "tasks"]
 Severity = Literal["critical", "high", "medium", "low"]
 Verdict = Literal["ready", "needs_revision", "not_reviewed"]
@@ -51,6 +53,7 @@ class StageReviewRequest:
     author_family: str = "anthropic"
     severity_filter: str = "all"
     outside_review_allowed: bool = True
+    allow_lookups: bool = True  # Let the reviewer open other project files
     ignored_options: list[str] = field(default_factory=list)  # Sent, but without effect here
 
 
@@ -82,7 +85,7 @@ class ReviewMaterial:
 
 @dataclass
 class Finding:
-    id: str
+    id: str  # Given by the reviewer at first, then replaced by ours in the final order
     severity: Severity
     focus_area: str
     location: str
@@ -91,6 +94,7 @@ class Finding:
     quote: Optional[str] = None
     quote_found: Optional[bool] = None  # None when there is no quote to look for
     requirement_ids: list[str] = field(default_factory=list)
+    first_round: int = 0  # 0 for the first answer, otherwise the round of lookups that led to it
 
 
 @dataclass
@@ -102,6 +106,13 @@ class Review:
     independence: Independence
     fallback: bool = False
     findings: list[Finding] = field(default_factory=list)
+    first_findings: list[Finding] = field(default_factory=list)  # As they were before any lookup
+    withdrawn: list[tuple[Finding, str]] = field(default_factory=list)  # With the reviewer's reason
+    open_checks: list[str] = field(default_factory=list)  # Doubts it could not settle
+    lookups: list[Lookup] = field(default_factory=list)
+    files_opened: dict[str, list[str]] = field(default_factory=dict)  # Name to the reasons given
+    files_matched: list[str] = field(default_factory=list)  # Seen only as matching lines of a search
+    stopped_early: Optional[str] = None  # Why it ended before the reviewer was done
     error_type: Optional[str] = None  # Set if the review failed
     raw_answer: Optional[str] = None  # Only when the answer could not be read
     duration_ms: int = 0
@@ -117,6 +128,7 @@ class StageReviewResult:
     request: StageReviewRequest
     verdict: Verdict
     reason: Optional[str] = None  # Why there was no review
+    lookups_off: Optional[str] = None  # Why the reviewer could not open other files
     material: Optional[ReviewMaterial] = None
     reviews: list[Review] = field(default_factory=list)
 

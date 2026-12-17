@@ -5,11 +5,13 @@ import logging
 import re
 import uuid
 from collections import Counter
+from collections.abc import Sequence
 from datetime import date
 from pathlib import PurePath
 from typing import Any, Optional
 
 from evaluation.logger import EvaluationLogger
+from tools.project_lookup.lookup import Lookup
 from tools.stage_review.models import (
     BLOCKING_SEVERITIES,
     SEVERITIES,
@@ -29,7 +31,7 @@ _VERDICTS = {
     "not_reviewed": "NOT REVIEWED",
 }
 
-_FAILURES = {
+FAILURES = {
     "timeout": "did not answer in time",
     "rate_limited": "could not be called because the rate limit was reached",
     "provider_unavailable": "is failing repeatedly and was not called",
@@ -43,7 +45,7 @@ def decide_verdict(reviews: list[Review]) -> tuple[Verdict, Optional[str]]:
     """Apply the fixed rule to the findings. The reviewer's own opinion plays no part."""
     usable = [review for review in reviews if review.usable]
     if not usable:
-        return "not_reviewed", " ".join(f"{r.model} {_FAILURES[r.error_type]}." for r in reviews)
+        return "not_reviewed", " ".join(f"{r.model} {FAILURES[r.error_type]}." for r in reviews)
     blocked = any(f.severity in BLOCKING_SEVERITIES for review in usable for f in review.findings)
     return ("needs_revision" if blocked else "ready"), None
 
@@ -54,10 +56,12 @@ def render_report(result: StageReviewResult) -> str:
     for review in result.reviews:
         if review.usable:
             sections.append(_findings_section(result, review))
+            sections.append(_withdrawn_section(review))
         elif review.raw_answer:
             sections.append(_raw_answer_section(review))
     if result.verdict != "not_reviewed":
         sections.append(_unperformed_section(result))
+        sections += [_files_section(review) for review in result.reviews if review.usable]
     if result.material:
         sections.append(_record_section(result))
     return "\n\n".join(section for section in sections if section)
@@ -71,6 +75,10 @@ def _verdict_section(result: StageReviewResult) -> str:
     for review in result.reviews:
         if review.usable:
             lines.append(f"Reviewed as a {result.definition.title} by {review.model}{_independence(review)}.")
+            if review.stopped_early:
+                lines.append(f"The review **stopped early** because {review.stopped_early}. Its findings so far stand.")
+    if result.lookups_off and result.verdict != "not_reviewed":
+        lines.append(f"The reviewer could not open other project files: {result.lookups_off}.")
     if result.request.ignored_options:
         names = ", ".join(result.request.ignored_options)
         lines.append(f"These options have no effect on document reviews and were ignored: {names}.")
@@ -128,6 +136,23 @@ def _finding(finding: Finding, titles: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
+def _withdrawn_section(review: Review) -> str:
+    if not review.withdrawn:
+        return ""
+    lines = [f"- {' '.join(f.problem.split())} **Withdrawn because**: {reason}" for f, reason in review.withdrawn]
+    return "## Withdrawn findings\n\n" + "\n".join(lines)
+
+
+def _files_section(review: Review) -> str:
+    lines = [f"- {name}: {'; '.join(dict.fromkeys(why))}" for name, why in sorted(review.files_opened.items())]
+    if only_matched := [name for name in review.files_matched if name not in review.files_opened]:
+        lines.append(f"- Matching lines only, from searches: {', '.join(only_matched)}")
+    refused = [f"- {entry.target}: {entry.why}" for entry in review.lookups if entry.outcome == "refused"]
+    if refused:
+        lines += ["", "Refused:", "", *refused]
+    return "## Files the reviewer opened\n\n" + "\n".join(lines).strip() if lines else ""
+
+
 def _unperformed_section(result: StageReviewResult) -> str:
     material = result.material
     lines = [f"- {m.name}: not supplied, so not checked: {m.checks}" for m in material.missing]
@@ -135,6 +160,7 @@ def _unperformed_section(result: StageReviewResult) -> str:
         name = PurePath(path).name
         checks = [e.checks for e in result.definition.expected_references if name in e.file_names]
         lines.append(f"- {name}: {reason}" + (f", so not checked: {checks[0]}" if checks else ""))
+    lines += [f"- Not settled: {check}" for review in result.reviews for check in review.open_checks]
     return "## Checks not performed\n\n" + "\n".join(lines) if lines else ""
 
 
@@ -157,8 +183,8 @@ def _record_section(result: StageReviewResult) -> str:
         "references": {reference.name: reference.sha256 for reference in result.material.references},
         "verdict": result.verdict,
         "reviewers": [review.model for review in result.reviews if review.usable],
-        "files_opened": [],
-        "stopped_early": False,
+        "files_opened": sorted({name for review in result.reviews for name in review.files_opened}),
+        "stopped_early": any(review.stopped_early for review in result.reviews),
         "counts": {severity: counts[severity] for severity in SEVERITIES},
     }
     return f"## Review record\n\n```json\n{json.dumps(record, indent=2)}\n```"
@@ -191,12 +217,18 @@ class ReviewLog:
         usage: Optional[dict],
         latency_ms: int,
         error_type: Optional[str],
+        round_number: int = 0,
+        lookups: Sequence[Lookup] = (),
     ) -> None:
+        """Record one request. `lookups` are the ones whose results it carried."""
         usage = usage or {}
         self._events.append(
             {
                 **self._common,
                 "attempt": attempt,
+                "round": round_number,
+                "lookups": dict(Counter(lookup.outcome for lookup in lookups)),
+                "lookup_tokens": sum(lookup.tokens for lookup in lookups),
                 "model": model,
                 "provider": provider,
                 "status": "error" if error_type else "success",
@@ -221,6 +253,7 @@ class ReviewLog:
             counts={
                 "severity": {s: sum(f.severity == s for f in findings) for s in SEVERITIES},
                 "focus_area": dict(Counter(f.focus_area for f in findings)),
+                "first_round": dict(Counter(str(f.first_round) for f in findings)),
             },
         )
         try:
