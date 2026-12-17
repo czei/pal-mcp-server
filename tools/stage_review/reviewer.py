@@ -206,6 +206,7 @@ async def _review(
     if answer:
         tracker = FindingTracker(answer)
         review.open_checks = answer.open_checks
+        review.suggestions = answer.suggestions or []
         prior = dict(answer.prior)
         if session:
             await _follow_hunches(chat, reviewer, answer, session, tracker, review, prior)
@@ -316,6 +317,8 @@ async def _follow_hunches(
         tracker.update(following, round_number)
         prior.update(following.prior)
         review.open_checks = following.open_checks
+        if following.suggestions is not None:
+            review.suggestions = following.suggestions
         answer = following
 
     review.lookups = session.lookups

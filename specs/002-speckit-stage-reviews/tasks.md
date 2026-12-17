@@ -146,6 +146,12 @@
 - [X] T046 Write `tests/test_stage_review_prior_findings.py`: earlier findings reach the prompt; each comes back as resolved, not resolved or unclear; one the reviewer leaves out is reported as unclear; they do not affect the verdict unless raised again as findings
 - [X] T047 Add `prior_findings` across `tools/codereview.py`, `systemprompts/stage_review_prompts.py`, `tools/stage_review/models.py`, `tools/stage_review/reviewer.py` and `tools/stage_review/report.py` (depends on T045, T046)
 
+### Flaws apart from suggestions (FR-036)
+
+- [X] T072 Write `tests/test_stage_review_suggestions.py`: suggestions have their own section and IDs; they never block or count; one that cannot be read costs no repair request; the latest list counts; a severity filter hides them
+- [X] T073 Add `consequence` to findings, and suggestions, across `systemprompts/stage_review_prompts.py`, `tools/stage_review/` and `scripts/evaluate_stage_reviews.py` (depends on T072)
+- [X] T074 With real models, run the whole loop for each stage: review, a fresh agent fixes the document from the report alone, then re-review with the earlier findings. Record it in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T073)
+
 ---
 
 ## Phase 8: User Story 6 - Know Whether the Reviews Earn Their Cost (P2)
@@ -169,6 +175,8 @@
 
 ### Measure and decide
 
+**On hold (2026-12-17)**: The user has no time for T051, and chose to check first that the loop works (T074). Before any run here, correct the base project: T074 found real flaws in documents meant to have none.
+
 - [ ] T055 [US6] Show the user the cost estimate and get approval, then run every setup at least three times per document: about 75 reviews (depends on T051, T054)
 - [ ] T056 [US6] Run `match`, then the user scores with the `score` command (depends on T055)
 - [ ] T057 [US6] Record the results in `specs/002-speckit-stage-reviews/evaluation.md`, including any criterion missed. If SC-001 to SC-004, SC-010 or SC-011 fails, stop and take it to the user before Phase 9 (depends on T056)
@@ -186,7 +194,7 @@
 **Independent Test**: Complete each stage in a project with the gates on. The matching review runs each time without being asked for.
 
 - [ ] T060 [US5] Copy `~/.claude/skills/speckit-pal-review/SKILL.md` unchanged to `integrations/speckit-pal-review/SKILL.md` and commit it alone, so there is a version to roll back to
-- [ ] T061 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T058, T060)
+- [ ] T061 [US5] Update `integrations/speckit-pal-review/SKILL.md`: the specification, plan and task stages call `codereview` with `review_target`, `primary_document` and the standard references; wait for a review that moves to the background; check each finding against the documents before changing anything; compare the SHA-256 of the document and its references with the record; follow "How the gate uses the verdict" in the contract; report every finding as fixed, rejected or needing a decision; leave suggestions alone unless one is plainly worth taking; show unperformed checks and an early stop; save the review record in the feature's `reviews/` folder (FR-025, FR-026, FR-028) (depends on T058, T060)
 - [ ] T062 [US5] Update the caller instructions in `server.py`: for Spec Kit documents use `codereview`, always name the target, and do not use `planner` as a review (depends on T058)
 - [ ] T063 [US5] With the user's approval, install the new skill to `~/.claude/skills/speckit-pal-review/SKILL.md` and restart Claude Code (depends on T061, T062)
 - [ ] T064 [US5] In a throwaway Spec Kit project, run all three stages, then each gate case: a blocking finding, a rejected finding, NOT REVIEWED, a document or reference changed during review, a missing reference, READY from a reviewer that is not independent, blocking findings fixed after the review, and a review that moves to the background. The gate must never present an unreviewed version as passed. Record the results in `specs/002-speckit-stage-reviews/evaluation.md` (depends on T063)
@@ -239,6 +247,7 @@ Setup → Foundational → US1 → US4 → US2 → US3 → Re-reviews → US6 �
 | FR-016, FR-017 | Done on this branch |
 | FR-018 to FR-023 | T017, T018, T024 to T026, T040, T043. Reviews have no code that writes to the project |
 | FR-024 | T046, T047 |
+| FR-036 | T072 to T074 |
 | FR-025, FR-026, FR-028 | T060 to T064, with the record from T026 |
 | FR-027 | T008, T012, T019, T026, T037 |
 | FR-029 to FR-034 | T009, T013, T030 to T039 |

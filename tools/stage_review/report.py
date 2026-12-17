@@ -59,6 +59,7 @@ def render_report(result: StageReviewResult) -> str:
             sections.append(_findings_section(result, review))
             sections.append(_withdrawn_section(review))
             sections.append(_gaps_section(review))
+            sections.append(_suggestions_section(result, review))
         elif review.raw_answer:
             sections.append(_raw_answer_section(review))
     if result.verdict != "not_reviewed":
@@ -95,12 +96,16 @@ def _verdict_section(result: StageReviewResult) -> str:
         lines += ["", "Blocking:"]
         lines += [f"- **{f.id}** ({f.severity}) {_first_sentence(f.problem)}" for f in result.blocking]
     if result.verdict != "not_reviewed" and any(review.findings for review in result.reviews):
-        lines += ["", "Check each finding against the document before acting on it. Reviewers are sometimes wrong."]
+        lines += [
+            "",
+            "Check each flaw against the document before acting on it, then fix it or say why not. "
+            "Reviewers are sometimes wrong.",
+        ]
     return "\n".join(lines).strip()
 
 
 def _first_sentence(text: str) -> str:
-    """Enough to see what a finding is about. The full text follows under Findings."""
+    """Enough to see what a finding is about. The full text follows under Flaws."""
     return re.split(r"(?<=[.!?])\s+(?=[A-Z\"'`(])", " ".join(text.split()), maxsplit=1)[0]
 
 
@@ -117,9 +122,9 @@ def _independence(review: Review) -> str:
 
 def _findings_section(result: StageReviewResult, review: Review) -> str:
     titles = {area.id: area.title for area in result.definition.focus_areas}
-    lines = ["## Findings", ""]
+    lines = ["## Flaws", ""]
     if not review.findings:
-        return "\n".join([*lines, f"No problems found. Checked: {', '.join(titles.values())}."])
+        return "\n".join([*lines, f"No flaws found. Checked: {', '.join(titles.values())}."])
 
     lowest = result.request.severity_filter
     shown = [f for f in review.findings if lowest == "all" or SEVERITIES.index(f.severity) <= SEVERITIES.index(lowest)]
@@ -140,7 +145,11 @@ def _finding(finding: Finding, titles: dict[str, str]) -> str:
     if finding.quote:
         warning = "" if finding.quote_found else " (**quote not found** in the material, so check this one with care)"
         lines.append(f"- **Quote**: \"{' '.join(finding.quote.split())}\"{warning}")
-    lines += [f"- **Problem**: {finding.problem}", f"- **Remedy**: {finding.remedy}"]
+    lines += [
+        f"- **Problem**: {finding.problem}",
+        f"- **If left as it is**: {finding.consequence}",
+        f"- **Remedy**: {finding.remedy}",
+    ]
     return "\n".join(lines)
 
 
@@ -160,6 +169,21 @@ def _gaps_section(review: Review) -> str:
                 gaps.setdefault(name, []).append(finding.id)
     lines = [f"- {name} ({', '.join(ids)})" for name, ids in sorted(gaps.items())]
     return "## Coverage gaps\n\n" + "\n".join(lines) if lines else ""
+
+
+def _suggestions_section(result: StageReviewResult, review: Review) -> str:
+    count = len(review.suggestions)
+    if not count:
+        return ""
+    if result.request.severity_filter != "all":
+        return f"{count} suggestion{'s' if count > 1 else ''} not shown."
+    lines = [
+        f"- **S{number}** {f'({s.location}) ' if s.location else ''}{s.text}"
+        + (f" **Benefit**: {s.benefit}" if s.benefit else "")
+        for number, s in enumerate(review.suggestions, 1)
+    ]
+    intro = "These are not flaws. You can ignore any of them without giving a reason, and none affects the verdict."
+    return f"## Suggestions\n\n{intro}\n\n" + "\n".join(lines)
 
 
 def _files_section(review: Review) -> str:
@@ -198,8 +222,14 @@ def _unperformed_section(result: StageReviewResult) -> str:
             for entry in skipped
             if (entry.kind, entry.target) not in done
         ]
-    lines += [f"- Not settled: {check}" for review in result.reviews for check in review.open_checks]
-    return "## Checks not performed\n\n" + "\n".join(lines) if lines else ""
+    doubts = [f"- {check}" for review in result.reviews for check in review.open_checks]
+    sections = ["## Checks not performed\n\n" + "\n".join(lines)] if lines else []
+    if doubts:
+        intro = (
+            "The reviewer suspected these but could not settle them. Any of them may be a flaw, so check them yourself."
+        )
+        sections.append(f"## Doubts to check\n\n{intro}\n\n" + "\n".join(doubts))
+    return "\n\n".join(sections)
 
 
 def _raw_answer_section(review: Review) -> str:
@@ -224,6 +254,7 @@ def _record_section(result: StageReviewResult) -> str:
         "files_opened": sorted({name for review in result.reviews for name in review.files_opened}),
         "stopped_early": any(review.stopped_early for review in result.reviews),
         "counts": {severity: counts[severity] for severity in SEVERITIES},
+        "suggestions": sum(len(review.suggestions) for review in result.reviews),
     }
     return f"## Review record\n\n```json\n{json.dumps(record, indent=2)}\n```"
 
@@ -297,6 +328,7 @@ class ReviewLog:
                 "severity": {s: sum(f.severity == s for f in findings) for s in SEVERITIES},
                 "focus_area": dict(Counter(f.focus_area for f in findings)),
                 "first_round": dict(Counter(str(f.first_round) for f in findings)),
+                "suggestions": sum(len(review.suggestions) for review in result.reviews),
             },
         )
         try:

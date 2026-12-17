@@ -105,13 +105,14 @@ A model with no API key is skipped without counting as a request. A fallback sen
 Markdown, in this order. Empty sections are left out.
 
 1. **Verdict**: `READY`, `NEEDS REVISION` or `NOT REVIEWED`, the reviewer's name, any independence note, and the blocking findings in one sentence each
-2. **Findings** by severity: location, focus area, problem, remedy.
+2. **Flaws** (findings) by severity: location, focus area, problem, consequence, remedy
 3. **Withdrawn findings**, with reasons
 4. **Coverage gaps** by requirement ID or heading (plan and tasks)
-5. **Checks not performed**, and material not seen
-6. **Files the reviewer opened**, with why, and any it was refused
-7. **Earlier findings**: resolved, not resolved, unclear
-8. **Review record**: a JSON block for the caller to save
+5. **Suggestions**, which can be ignored. With a `severity_filter`, only their number is given
+6. **Checks not performed**, and material not seen. Then **Doubts to check**: what the reviewer suspected but could not settle. The caller checks these, as any of them may be a flaw
+7. **Files the reviewer opened**, with why, and any it was refused
+8. **Earlier findings**: resolved, not resolved, unclear
+9. **Review record**: a JSON block for the caller to save
 
 A review with no findings says so and lists the focus areas checked.
 
@@ -126,7 +127,8 @@ A review with no findings says so and lists the focus areas checked.
   "reviewers": ["gpt-6.2-sol"],
   "files_opened": ["tools/codereview.py"],
   "stopped_early": false,
-  "counts": {"critical": 0, "high": 2, "medium": 3, "low": 1}
+  "counts": {"critical": 0, "high": 2, "medium": 3, "low": 1},
+  "suggestions": 2
 }
 ```
 
@@ -135,7 +137,7 @@ A review with no findings says so and lists the focus areas checked.
 The verdict describes the version that was reviewed. The gate decides whether to move on:
 
 - `READY` and independent, with the document and its references unchanged: proceed. If the review stopped early, say so
-- `NEEDS REVISION`: proceed once every blocking finding is fixed or rejected with a reason. The gate says the fixed version was not re-reviewed
+- `NEEDS REVISION`: proceed once every blocking finding is fixed or rejected with a reason. A remedy that begins with "Owner decision:" goes to the user. The gate says the fixed version was not re-reviewed
 - `NOT REVIEWED`, or not independent: do not call it a pass. Stop and let the user decide whether to continue
 - Checks not performed: shown beside the verdict. The gate supplies the standard documents itself, so a missing one is a problem to report
 

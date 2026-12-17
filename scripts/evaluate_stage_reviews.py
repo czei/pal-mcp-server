@@ -209,7 +209,17 @@ async def _stage_review(stage: str, model: str, files: list[str]) -> dict:
         StageReviewRequest(stage=stage, primary_document=files[0], references=files[1:], named_model=model)
     )
     review = result.reviews[0] if result.reviews else None
-    fields = ("severity", "focus_area", "location", "quote", "quote_found", "problem", "remedy", "first_round")
+    fields = (
+        "severity",
+        "focus_area",
+        "location",
+        "quote",
+        "quote_found",
+        "problem",
+        "consequence",
+        "remedy",
+        "first_round",
+    )
     kept = [(f, False) for f in (review.findings if review else [])]
     kept += [(f, True) for f, _ in (review.withdrawn if review else [])]
     return {
@@ -222,6 +232,7 @@ async def _stage_review(stage: str, model: str, files: list[str]) -> dict:
             {"id": f"F{number}", "withdrawn": withdrawn} | {name: getattr(finding, name) for name in fields}
             for number, (finding, withdrawn) in enumerate(kept, 1)
         ],
+        "suggestions": [vars(suggestion) for suggestion in review.suggestions] if review else [],
     }
 
 

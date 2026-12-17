@@ -48,7 +48,7 @@ async def test_they_do_not_decide_the_verdict(models, spec_file):  # noqa: F811
     models.add(SOL, answer(prior_findings=[status("F1", "not_resolved")]))
     result, text = await _review(spec_file)
     assert result.verdict == "ready"  # Only what the reviewer raises again as a finding counts
-    assert "earlier finding" in text.split("## Findings")[0] and "F1" in text.split("## Findings")[0]
+    assert "earlier finding" in text.split("## Flaws")[0] and "F1" in text.split("## Flaws")[0]
 
 
 @pytest.mark.asyncio

@@ -111,12 +111,22 @@ class Finding:
     focus_area: str
     location: str
     problem: str
+    consequence: str  # What goes wrong if the document is followed as it is. Without one, it is no flaw
     remedy: str
     quote: Optional[str] = None
     quote_found: Optional[bool] = None  # None when there is no quote to look for
     requirement_ids: list[str] = field(default_factory=list)
     coverage_gap: bool = False  # The document leaves out something an earlier one calls for
     first_round: int = 0  # 0 for the first answer, otherwise the round of lookups that led to it
+
+
+@dataclass
+class Suggestion:
+    """Something the reviewer would do differently. It never affects the verdict."""
+
+    text: str
+    location: str = ""
+    benefit: str = ""
 
 
 @dataclass
@@ -130,6 +140,7 @@ class Review:
     findings: list[Finding] = field(default_factory=list)
     first_findings: list[Finding] = field(default_factory=list)  # As they were before any lookup
     withdrawn: list[tuple[Finding, str]] = field(default_factory=list)  # With the reviewer's reason
+    suggestions: list[Suggestion] = field(default_factory=list)
     prior_status: list[PriorStatus] = field(default_factory=list)  # One per earlier finding
     open_checks: list[str] = field(default_factory=list)  # Doubts it could not settle
     lookups: list[Lookup] = field(default_factory=list)

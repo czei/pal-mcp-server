@@ -75,7 +75,16 @@ A path is checked again after links are resolved, each time it is opened.
 | `first_round` | 0 for the first answer. Shows which findings came from lookups |
 | `requirement_ids` | The requirements concerned |
 | `coverage_gap` | True if the document leaves out something an earlier one calls for. Listed under "Coverage gaps" |
-| `problem`, `remedy` | Required |
+| `problem`, `consequence`, `remedy` | Required. `consequence` is what goes wrong if the document is followed as it is |
+
+## Suggestion
+
+| Field | Rules |
+|-------|-------|
+| `text` | Required. One without it is dropped |
+| `location`, `benefit` | Optional |
+
+The report numbers them `S1`, `S2`. They have no severity.
 
 ## Review (one per reviewer)
 
@@ -88,6 +97,7 @@ A path is checked again after links are resolved, each time it is opened.
 | `prior_status` | `resolved`, `not_resolved` or `unclear` per earlier finding |
 | `first_findings` | Unchanged copy of the first usable answer's findings. Used by the evaluation, not shown in the report |
 | `withdrawn` | Dropped findings with reasons |
+| `suggestions` | From the latest answer that lists any. They never affect the verdict |
 | `lookups` | In order; the report lists files opened and refusals |
 | `stopped_early` | Limit, timeout or error partway |
 | `error_type` | Set if the review failed |

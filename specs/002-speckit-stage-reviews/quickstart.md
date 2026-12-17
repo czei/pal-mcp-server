@@ -10,9 +10,11 @@ One strong model from another company reads the document with its reference mate
 
 ## Read the result
 
-- **READY**: no critical or high findings.
-- **NEEDS REVISION**: the listed findings block the next stage, until each is fixed or rejected with a reason.
+- **READY**: no critical or high flaws.
+- **NEEDS REVISION**: the listed flaws block the next stage, until each is fixed or rejected with a reason.
 - **NOT REVIEWED**: something prevented the review. This is never a pass.
+
+**Flaws** say what goes wrong if the document is followed as it is, and what to change. Each is fixed or rejected with a reason. **Suggestions** are what the reviewer would have done differently. Ignore any you like.
 
 ## Adjust one review
 
@@ -38,7 +40,7 @@ python scripts/evaluate_stage_reviews.py prepare --out /tmp/stage-review-check
 ```
 
 1. Review the spec in `/tmp/stage-review-check/spec-defects/`: the contradiction, missing error case and unmeasurable criterion appear, and the verdict is NEEDS REVISION.
-2. Review the one in `/tmp/stage-review-check/spec-clean/`: no critical or high findings.
+2. Review the one in `/tmp/stage-review-check/spec-clean/`: none of the planted mistakes appear. It may still be blocked, as the sample has some real flaws of its own.
 3. Run a code review with a `spec.md` attached: it is still a code review.
 4. Remove the OpenAI key and review again: the report names the fallback reviewer.
 5. Review the plan in `/tmp/stage-review-check/plan-defects/` without listing any source file: the report shows the false claim about existing code, and the file the reviewer opened to find it.

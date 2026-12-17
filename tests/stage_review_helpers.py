@@ -31,6 +31,7 @@ def finding(severity="high", focus_area="consistency", **extra):
         "quote": "Parcel locations MUST NOT be shown to customers",
         "requirement_ids": ["FR-001", "FR-002"],
         "problem": "FR-001 and FR-002 contradict each other",
+        "consequence": "Customers either see no location, or see one they must not",
         "remedy": "Decide which one holds",
         **extra,
     }

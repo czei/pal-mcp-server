@@ -62,7 +62,7 @@ class TestReport:
         _, text = await report(answer(finding()))
         headings = re.findall(r"^#+ (.*)", text, re.MULTILINE)
         assert headings[0].startswith("NEEDS REVISION")
-        order = [headings.index(h) for h in ("Findings", "Checks not performed", "Review record")]
+        order = [headings.index(h) for h in ("Flaws", "Checks not performed", "Review record")]
         assert order == sorted(order)
         assert "Withdrawn findings" not in text  # Empty sections are left out
         assert "Coverage gaps" not in text  # Only for plans and task lists
@@ -72,12 +72,12 @@ class TestReport:
         result, text = await report(answer(first, finding("critical", problem="Big thing")))
         assert [f.id for f in result.reviews[0].findings] == ["F1", "F2"]
         assert text.index("Big thing") < text.index("Small thing")
-        for part in ("critical", "Requirements", "Consistency", "Decide which one holds"):
+        for part in ("critical", "Requirements", "Consistency", "Decide which one holds", "see no location"):
             assert part.lower() in text.lower()
 
     async def test_blocking_list_is_short(self, report):
         _, text = await report(answer(finding(problem="FR-001 (v1.2) conflicts with FR-002. Here is the long story.")))
-        summary, details = text.split("## Findings")
+        summary, details = text.split("## Flaws")
         assert "FR-001 (v1.2) conflicts with FR-002." in summary and "long story" not in summary
         assert "long story" in details
 
@@ -89,7 +89,7 @@ class TestReport:
     async def test_no_findings_is_said_plainly(self, report):
         _, text = await report(answer())
         assert text.startswith("# READY")
-        assert "No problems found" in text
+        assert "No flaws found" in text
         for area in STAGES["spec"].focus_areas:
             assert area.title in text
 
@@ -151,5 +151,6 @@ class TestReport:
             "files_opened": [],
             "stopped_early": False,
             "counts": {"critical": 0, "high": 1, "medium": 0, "low": 1},
+            "suggestions": 0,
         }
         assert re.fullmatch(r"\d{4}-\d\d-\d\d", record["date"])

@@ -52,6 +52,8 @@ A developer has just written a feature specification and wants its problems foun
 2. **Given** a specification with two requirements that contradict each other, **When** it is reviewed, **Then** the report names both and explains the conflict
 3. **Given** a specification containing unresolved clarification markers or leftover template text, **When** it is reviewed, **Then** each is reported as a finding
 4. **Given** a specification, **When** it is reviewed, **Then** the report does not criticize it for lacking code, technology choices, or other content that belongs to a later stage
+5. **Given** a sound document with design choices the reviewer would have made differently, **When** it is reviewed, **Then** those opinions appear only as suggestions, apart from the flaws, and do not block the next stage
+6. **Given** only the report and the project, **When** an agent that has seen neither before acts on it, **Then** it can find each flaw, check it, and fix it or say why not
 
 ---
 
@@ -201,7 +203,8 @@ The developer wants the design of these reviews to rest on their own evidence, n
 
 **Findings and verdict**
 
-- **FR-018**: Each finding MUST state its severity by the definitions given to every reviewer, its location, its focus area, what is wrong, and a suggested remedy
+- **FR-018**: Each finding MUST state its severity by the definitions given to every reviewer, its location, its focus area, what is wrong, what goes wrong if the document is followed as it is, and a suggested remedy
+- **FR-036**: The report MUST list suggestions apart from findings. A finding is a flaw: it would make a competent developer, who also has the reference material and the code, build the wrong thing, get stuck, or be unable to tell whether the result is right. Everything else the reviewer would do differently is a suggestion. Suggestions MUST NOT affect the verdict or the counts, and can be ignored without a reason
 - **FR-019**: Findings MUST be listed by severity
 - **FR-020**: Plan and task reviews MUST list coverage gaps by requirement identifier, or by heading when the specification has no identifiers
 - **FR-021**: Each review MUST end with a verdict: "ready for the next stage", or "needs revision" when there is any critical or high finding. The verdict MUST follow from the findings by this fixed rule, not from the reviewer's opinion. Withdrawn findings do not count. Rejecting a finding afterwards does not change the verdict; the gate decides what follows
@@ -212,7 +215,7 @@ The developer wants the design of these reviews to rest on their own evidence, n
 **Pipeline and records**
 
 - **FR-025**: The automatic gates for the specification, plan and task stages MUST use the matching review
-- **FR-026**: The gate MUST check each finding against the documents before acting on it, and MUST report every finding as fixed, rejected with a reason, or needing the user's decision. It MUST show any check that could not be performed beside the verdict. When a document was not reviewed, the gate MUST stop and let the user decide whether to continue
+- **FR-026**: The gate MAY ignore suggestions. It MUST check each finding against the documents before acting on it, and MUST report every finding as fixed, rejected with a reason, or needing the user's decision. It MUST show any check that could not be performed beside the verdict. When a document was not reviewed, the gate MUST stop and let the user decide whether to continue
 - **FR-027**: Every request to a model MUST be recorded with its model, provider, status, usage and duration, including failed ones. Every review MUST record its stage, model, finding counts by severity, usage, duration and verdict. The conversation with the reviewer MAY appear in the server log, where it helps explain what happened
 - **FR-028**: The outcome MUST be summarized in a form that can be kept with the feature's documents, with its date and which versions of the document and its reference material were reviewed
 
@@ -225,7 +228,8 @@ The developer wants the design of these reviews to rest on their own evidence, n
 - **Model family**: All models made by one company. In this document, "a different family" and "a different company" mean the same.
 - **Reviewer**: A model from a different family than the document's author.
 - **Lookup**: One request by the reviewer to find, search or read project files it was not given.
-- **Finding**: One reported problem, with severity, location, focus area, explanation and remedy.
+- **Finding**: One reported flaw, with severity, location, focus area, explanation, consequence and remedy.
+- **Suggestion**: Something the reviewer would do differently although the document works as it is.
 - **Verdict**: Ready for the next stage, or needs revision.
 - **Review record**: Stage, date, reviewer, counts, verdict and document version.
 

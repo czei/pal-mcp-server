@@ -11,6 +11,7 @@ from tools.stage_review.models import (
     PriorStatusName,
     ReviewMaterial,
     StageDefinition,
+    Suggestion,
 )
 
 # The field of each kind of lookup that says what to look for
@@ -32,6 +33,7 @@ class Answer:
     lookups: list[Lookup] = field(default_factory=list)
     open_checks: list[str] = field(default_factory=list)
     prior: dict[str, tuple[PriorStatusName, str]] = field(default_factory=dict)  # Id to status and reason
+    suggestions: Optional[list[Suggestion]] = None  # None if the answer has no such list
 
 
 def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = False) -> Answer:
@@ -59,6 +61,7 @@ def parse_answer(text: str, stage: StageDefinition, lookups_allowed: bool = Fals
     problems: list[str] = []
     answer = Answer([_parse_finding(item, number, stage, problems) for number, item in enumerate(items, 1)])
     _parse_prior(data.get("prior_findings"), answer, problems)
+    answer.suggestions = _parse_suggestions(data.get("suggestions"))
     answer.open_checks = [text for check in _list(data, "open_checks", problems) if (text := _text(check))]
     if lookups_allowed:
         _parse_lookup_fields(data, answer, problems)
@@ -75,7 +78,7 @@ def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: lis
 
     before = len(problems)
     texts = {}
-    for name in ("severity", "focus_area", "location", "problem", "remedy"):
+    for name in ("severity", "focus_area", "location", "problem", "consequence", "remedy"):
         value = item.get(name)
         if not isinstance(value, str) or not value.strip():
             problems.append(f'{where}: "{name}" must be text.')
@@ -106,6 +109,18 @@ def _parse_finding(item: Any, number: int, stage: StageDefinition, problems: lis
         coverage_gap=item.get("coverage_gap") is True,
         **texts,
     )
+
+
+def _parse_suggestions(items: Any) -> Optional[list[Suggestion]]:
+    """Read what can be read. Suggestions are optional, so a bad one is not worth another request."""
+    if not isinstance(items, list):
+        return None
+    items = [item if isinstance(item, dict) else {"suggestion": item} for item in items]
+    return [
+        Suggestion(text, _text(item.get("location")), _text(item.get("benefit")))
+        for item in items
+        if (text := _text(item.get("suggestion")))
+    ]
 
 
 def _parse_prior(items: Any, answer: Answer, problems: list[str]) -> None:
