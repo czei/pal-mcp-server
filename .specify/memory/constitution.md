@@ -1,64 +1,84 @@
 <!--
 Sync Impact Report:
-- Version change: 1.0.0 → 1.1.0
-- Principles modified:
-  - II. Heavy Debate Upstream, Light Checks Downstream → II. Adaptive Review Intensity
-    (rigid binary doctrine replaced with adaptive escalation per 3-model consensus review)
-- Principles unchanged:
-  - I. Cognitive Diversity Through Model Variety
-  - III. Fork and Extend, Don't Rebuild
-  - IV. Asymmetric Architecture
-  - V. Evaluation From Day One
-  - VI. Provider Abstraction
-  - VII. Quality Gates (NON-NEGOTIABLE)
-- Sections added:
-  - Architectural Constraints
-  - Development Workflow
-  - Governance
-- Templates requiring updates:
-  - .specify/templates/plan-template.md — ✅ Constitution Check aligns (generic gate)
-  - .specify/templates/spec-template.md — ✅ No constitution-specific sections required
-  - .specify/templates/tasks-template.md — ✅ Phase structure compatible
-- Follow-up TODOs: None
+- Version change: 1.1.0 → 1.2.0 → 1.3.0 → 2.0.0 → 2.1.0 → 3.0.0 (all 2026-12-16)
+- Modified in 3.0.0 (MAJOR: one rule of a principle reversed):
+  - V. Evaluation From Day One — models are chosen by measured quality for the cost. Replaces
+    "optimize for outcome quality, not cost — use the most capable model available"
+  - Rationale: the old rule required the costliest model whether or not it did better, while
+    the rest of the principle says model choice should rest on data
+  - Impact: specs/002-speckit-stage-reviews now complies. Existing model choices stand, and
+    are provisional until measured
+- Modified in 2.1.0 (MINOR: permits something new; nothing that complied before stops complying):
+  - IV. Asymmetric Architecture — outside reviewers can follow hunches. They may have the
+    server search and open project files the caller did not list, read-only and excluding
+    secrets. Replaces the 1.3.0 rule that the server must not open unlisted files
+  - Rationale: the maintainer wants reviewers to pursue what they suspect. The 1.3.0 wording
+    ruled that out. Evidence and design: specs/002-speckit-stage-reviews/research.md E-006, R-011
+  - Impact: specs/002-speckit-stage-reviews updated; no existing code does this yet
+- Modified in 2.0.0 (MAJOR: two principles redefined):
+  - I. Cognitive Diversity Through Model Variety → I. Independent Review by a Different
+    Model Family. One strong outside reviewer replaces the multi-model panel as the default
+  - II. Adaptive Review Intensity → II. Review Intensity Follows Evidence. Debate is no
+    longer the default, or an automatic escalation, for anything
+  - Rationale: the maintainer's own code review benchmark showed no gain from debate, and
+    published studies agree. Evidence, with its limits: specs/002-speckit-stage-reviews/research.md
+  - This supersedes the 1.2.0 change, which had put task lists under full debate
+- Modified in 1.3.0:
+  - IV. Asymmetric Architecture — the server may read files the caller explicitly lists, so
+    reviewers can see what they review. Matches how every file-based tool already works
+- Wording aligned with Principle I, no change in meaning: one line each in III and IV
+- Principles unchanged: VI, VII
+- Impact on existing code and artifacts:
+  - specs/002-speckit-stage-reviews — rewritten to match
+  - server.py caller instructions and CLAUDE.md — ✅ code review now defaults to one outside
+    reviewer
+  - conf/cli_clients — ✅ clink now starts its command-line tools read-only, as Principle IV
+    requires
+  - The escalation settings describe promoting reviews to debate, which conflicts with
+    Principle II. The code behind them never runs — ⚠ pending removal
+  - Debate features stay available on request
+- Templates: plan, spec and tasks templates — ✅ no change needed
+- Follow-up TODOs: the pending item above
 -->
 
 # PAL MCP Server Constitution
 
 ## Core Principles
 
-### I. Cognitive Diversity Through Model Variety
+### I. Independent Review by a Different Model Family
 
-Different LLMs have different training data, different architectures, and different
-blind spots. A single model debugging a problem finds *some* root causes. Multiple
-models analyzing the same problem — then arguing about each other's findings —
-collectively find more.
+The most useful second opinion comes from one strong model built by a different company
+than the one that did the work. Adding more models brings quickly shrinking returns, and
+having them argue has not been shown to help.
 
-- Multi-model analysis MUST be the default for all decision-making tools (debug,
-  codereview, planner, design), not an optional escalation
-- When models disagree, the disagreement MUST be surfaced as signal — not suppressed
-  or majority-voted away
-- Minimum two models for a valid debate; three or more preferred
-- Single-model fallback MUST be built in natively for conformance checks and
-  graceful degradation
+- Work that needs review MUST, by default, go to one reviewer from a different model
+  family than the model that produced it
+- Reviewer strength comes before reviewer count. A weaker model MUST NOT be added for
+  the sake of variety
+- The reviewer MUST see the actual material under review, and SHOULD NOT be shown the
+  calling agent's own conclusions about it
+- When a second reviewer is used, it MUST come from a third family and MUST work
+  independently of the first
+- When reviewers disagree, both positions MUST be shown, never settled by vote
+- The calling agent MUST check each finding against the source before acting on it
+- If no outside reviewer is available, the work MUST be reported as not reviewed
 
-### II. Adaptive Review Intensity
+### II. Review Intensity Follows Evidence
 
-Invest multi-model debate where it has the highest leverage, and use adaptive
-escalation everywhere else. Conformance does not equal correctness — designs
-operate at a different abstraction level than implementations, and implementation
-is a discovery process that surfaces bugs no upstream debate could predict.
+Spend review effort where measurement shows it pays. Conformance does not equal
+correctness, so implementation needs review as well as design.
 
-- **FULL DEBATE**: Specifying requirements, designing code/architecture, debugging
-  root causes, planning implementation, final review of complete change sets
-- **ADAPTIVE REVIEW**: Per-stage code reviews default to single-model analysis
-  with a structured escalation signal (confidence score, complexity assessment,
-  anomaly flags). When confidence is low, complexity is high, or anomalies are
-  flagged, the system MUST auto-promote to full multi-model debate
-- **LIGHT CHECK**: Task breakdown (mechanical derivation from debated plan),
-  clearly mechanical edits (renames, docs, simple wiring)
-- **NO REVIEW**: Builds, tests, git operations (deterministic, no judgment)
-- Evaluation data SHOULD inform escalation thresholds over time — the system
-  learns which stages and code patterns benefit most from full debate
+- **ONE OUTSIDE REVIEWER** (default): specifications, plans, Spec Kit task lists, code
+  changes, root causes of hard bugs
+- **SECOND INDEPENDENT REVIEWER** (on request): work where a missed defect is costly or
+  hard to reverse, such as security, data migration or a large feature
+- **DEBATE** (only when the user asks for it): never a default and never an automatic
+  escalation
+- **NO OUTSIDE REVIEW**: mechanical edits (renames, docs, simple wiring), builds, tests,
+  git operations
+- A costlier default MUST be justified by a measured improvement on this project's own
+  material, against a simpler setup with a comparable budget
+- Evidence that contradicts these defaults MUST lead to changing them
 
 ### III. Fork and Extend, Don't Rebuild
 
@@ -67,7 +87,7 @@ proven code and add only what is missing. Never rebuild functionality that alrea
 exists and works.
 
 - All existing prompt engineering (~15 structured prompt files) MUST be preserved
-  and used as task-specific framing for debates
+  and used as task-specific framing for reviews and debates
 - All existing provider abstractions (7+ providers, 111+ models) MUST be inherited
 - New capabilities (session state, evaluation, debate orchestration) MUST integrate
   with existing patterns — especially the `continuation_id` threading system
@@ -82,10 +102,16 @@ advisors. This is a deliberate architectural choice, not a limitation.
 - Claude teammates MUST have full tool access (file editing, bash, MCP tools) and
   participate in the agent team message/broadcast system
 - Non-Claude models accessed via the fork MUST remain text-in/text-out advisors —
-  they do not edit files, run commands, or access the filesystem
-- The fork does not read files from disk — the calling agent gathers requested
-  artifacts and provides them to the fork
-- One model writes code; multiple models decide *what* code to write
+  they do not edit files, run commands, or touch the filesystem themselves
+- Every model MUST be able to see the files the calling agent lists for it
+- Outside reviewers MUST be able to follow a hunch: during a review they may ask the fork
+  to find, search and read project files the caller did not list, and the fork answers
+  without going back to the caller
+- Those lookups MUST be read-only, stay inside the project under review, exclude secrets
+  and files git ignores, and run within set limits. Every file opened MUST be reported to
+  the user, who MUST be able to turn lookups off
+- Outside of such lookups, the fork MUST read only files the calling agent lists
+- One model writes; a model from another company reviews
 - Tool use format translation across providers is explicitly deferred — normalize
   at contract level (same output format), not mechanism level (same tool schemas)
 
@@ -100,9 +126,11 @@ without data is guesswork.
 - The `compare_models` tool MUST enable querying by model, task type, or both
 - Quality signals (follow-up rate, acceptance rate, follow-up depth) MUST be
   tracked to identify model-task affinities over time
-- Optimize for outcome quality, not cost — use the most capable model available
-  per provider; reserve smaller models only for latency-sensitive operations like
-  session summarization
+- Models MUST be chosen by measured quality for the cost on the task at hand. A costlier
+  model is worth using when it does measurably better at something that matters
+- Until this project has its own measurements for a task, published results MAY be used,
+  and the choice MUST be treated as provisional
+- Small models are for latency-sensitive operations like session summarization
 
 ### VI. Provider Abstraction
 
@@ -176,4 +204,4 @@ conventions.
 - **Conflicts**: If a proposed change conflicts with a Core Principle, the change
   MUST either be modified to comply or the Principle MUST be formally amended first
 
-**Version**: 1.1.0 | **Ratified**: 2026-03-22 | **Last Amended**: 2026-03-22
+**Version**: 3.0.0 | **Ratified**: 2026-03-22 | **Last Amended**: 2026-12-16

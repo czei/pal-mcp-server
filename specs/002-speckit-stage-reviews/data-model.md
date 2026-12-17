@@ -1,0 +1,117 @@
+# Data Model: Targeted Reviews for Every Spec Kit Stage
+
+Types live in `tools/stage_review/models.py`. Nothing is kept between reviews except one log line each.
+
+## StageDefinition (fixed, in `stages.py`)
+
+| Field | Notes |
+|-------|-------|
+| `stage` | `spec`, `plan` or `tasks` |
+| `standard_name` | `spec.md`, `plan.md`, `tasks.md` |
+| `focus_areas` | Three, each with an ID, a title and what to look for |
+| `expected_references` | Each with the checks that depend on it |
+| `out_of_scope` | What belongs to a later stage |
+
+| Stage | Focus area IDs | Expected references |
+|-------|----------------|---------------------|
+| `spec` | `completeness`, `consistency`, `testability` | Original request (the Input line or a file), constitution |
+| `plan` | `architecture_fit`, `risk_sequencing`, `security_data` | Spec, constitution, design documents, source files |
+| `tasks` | `traceability`, `decomposition`, `ordering_parallelism` | Spec, plan |
+
+## StageReviewRequest
+
+| Field | Rules |
+|-------|-------|
+| `stage` | From the target rules in the tool contract |
+| `primary_document` | Exactly one absolute path |
+| `references` | `relevant_files` minus the primary |
+| `focus_note` | Optional; adds to the focus areas |
+| `named_model` | Set only when the user chose a model |
+| `author_family` | Default `anthropic` |
+| `second_opinion` | Default false |
+| `prior_findings` | Optional list of `id`, `severity`, `location`, `problem` |
+| `allow_lookups` | Default true; off when the project is not under git |
+| `outside_review_allowed` | False when the caller opted out; nothing is sent |
+
+## ReviewMaterial
+
+| Field | Notes |
+|-------|-------|
+| `primary` | Path, content with line numbers, SHA-256 of the original bytes |
+| `references` | Included whole |
+| `omitted` | Path and reason: did not fit, or could not be read |
+| `missing` | Expected but not supplied, with the checks affected |
+
+## ProjectAccess (in `tools/project_lookup`)
+
+| Field | Notes |
+|-------|-------|
+| `root` | Top folder of the git project that holds the document |
+| `allowed` | Files git tracks or would track, fixed when the review starts |
+| `limits` | Rounds, lookups per round, tokens, deadline |
+
+A path is checked again after links are resolved, each time it is opened.
+
+## Lookup
+
+| Field | Notes |
+|-------|-------|
+| `kind` | `find`, `search` or `read` |
+| `target` | Pattern, text or path, with optional line range |
+| `why` | Given by the reviewer |
+| `round` | 1 to 6 |
+| `outcome` | `ok`, `refused`, `not_found` or `over_limit` |
+| `tokens` | Size of the result |
+
+## Finding
+
+| Field | Rules |
+|-------|-------|
+| `id` | Assigned by code: `F1`, `F2`; with a second reviewer, `A1` and `B1` |
+| `severity` | `critical`, `high`, `medium`, `low` |
+| `focus_area` | Must belong to the stage |
+| `location` | Heading or line |
+| `quote` | Short and exact; absent for omissions |
+| `quote_found` | Set by code, from the documents and any opened files |
+| `first_round` | 0 for the first answer. Shows which findings came from lookups |
+| `requirement_ids` | For coverage gaps |
+| `problem`, `remedy` | Required |
+
+## Review (one per reviewer)
+
+| Field | Notes |
+|-------|-------|
+| `model`, `family` | |
+| `independence` | `independent`, `same_family`, `not_verified`. The last two only when the user named the model |
+| `fallback` | True if the preferred reviewer was unavailable |
+| `findings` | Sorted by severity, then document order |
+| `prior_status` | `resolved`, `not_resolved` or `unclear` per earlier finding |
+| `withdrawn` | Dropped findings with reasons |
+| `lookups` | In order; the report lists files opened and refusals |
+| `stopped_early` | Limit, timeout or error partway |
+| `error_type` | Set if the review failed |
+| `usage`, `duration_ms` | |
+
+## StageReviewResult
+
+| Field | Notes |
+|-------|-------|
+| `verdict` | `ready`, `needs_revision`, `not_reviewed` |
+| `blocking` | IDs of critical and high findings from any reviewer |
+| `reviews` | One, or two with a second opinion |
+| `second_opinion_missing` | True if one was requested but failed |
+| `unperformed_checks` | From missing and omitted material, and the reviewer's open checks |
+
+**Verdict rules, in order**
+
+1. Document missing, empty, an unfilled template (its title placeholder is still there) or too large; or no usable review: `not_reviewed`, with the reason
+2. Any critical or high finding: `needs_revision`
+3. Otherwise: `ready`
+
+With two reviewers, a blocking finding from either one blocks. Nothing is outvoted or merged.
+
+## Log event (one line per request)
+
+`event` (`stage_review`), `attempt` (`first`, `repair`, `fallback`, `lookup`), `round`, number and size of lookups by outcome, `timestamp`, `session_id`, `trace_id`, `model`, `provider`, `task_type`, `status`, token counts, `latency_ms`, `error_type`, `stage`, `document_sha256`; and on the line that completes the review, `verdict` and `counts` by severity, focus area and first round. Usage is null, not zero, when the provider does not report it. Lines of one review share a `trace_id`.
+
+Never logged: document text, quotes, findings, paths, headings, or what a lookup asked for. The report shows those to the user.

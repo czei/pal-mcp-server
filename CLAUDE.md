@@ -324,6 +324,10 @@ This guide provides everything needed to efficiently work with the PAL MCP Serve
 The debate server (`mcp__debate__*`) supports multiple modes controlled by per-call parameters.
 All debate-capable tools (chat, debug, codereview, planner, etc.) accept these parameters.
 
+### Default: One Outside Reviewer
+
+Use one strong model from a different company than the model that did the work, and no debate mode. This covers code reviews too. Check each finding against the source before acting on it. Use the modes below only when the user asks for several models or a debate. Evidence: `specs/002-speckit-stage-reviews/research.md`.
+
 ### Quick Reference
 
 | Mode | Parameters | What It Does |
@@ -409,6 +413,8 @@ Configs A-E are designed for ablation testing. Run the same prompt through each 
 ## Active Technologies
 - Python 3.12 — inherited from PAL/Zen upstream + mcp (MCP SDK), pydantic, google-generativeai, openai, (001-multi-model-agent-teams)
 - In-memory sessions (transient); JSONL files on disk for evaluation (001-multi-model-agent-teams)
+- Python 3.12 + mcp, pydantic, and the existing provider libraries; nothing new (002-speckit-stage-reviews)
+- One line per review in `logs/evaluation.jsonl` (002-speckit-stage-reviews)
 
 ## Recent Changes
 - 001-multi-model-agent-teams: Added Python 3.12 — inherited from PAL/Zen upstream + mcp (MCP SDK), pydantic, google-generativeai, openai,
